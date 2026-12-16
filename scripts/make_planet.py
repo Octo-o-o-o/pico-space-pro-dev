@@ -4,8 +4,12 @@
 import argparse
 import json
 from math import cos, pi, sin, tau
-from pathlib import Path
 import struct
+
+if __package__:
+    from ._local import local_path, new_file
+else:
+    from _local import local_path, new_file
 
 # Linear RGB. A small emissive contribution keeps the dark side legible.
 COLORS = {
@@ -103,13 +107,13 @@ def planet_glb():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("destination", type=Path, help="New .glb file in an existing directory")
+    parser.add_argument("destination", type=local_path, help="New .glb file in an existing directory")
     path = parser.parse_args().destination
     if path.suffix.lower() != ".glb":
         parser.error("Choose a new .glb file.")
     try:
         data = planet_glb()
-        with path.open("xb") as stream:
+        with new_file(path) as stream:
             stream.write(data)
     except OSError as error:
         parser.error(str(error))

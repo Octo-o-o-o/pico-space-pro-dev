@@ -22,6 +22,8 @@ python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
 
 [脚本](../assets/webxr/app.js)只有在点击受支持的模式后才请求会话。[每帧](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API/Rendering)按视图矩阵绘制菱形，位于初始局部原点前方 1.5 米。收到任意 `select` 事件时变色，未做射线命中检测。系统退出后读出具有姿态的帧数、最近一次视图数和选择次数。它们只说明代码运行到了哪些步骤。若没有可用会话，页面应明确提示，保留可读的平面说明。
 
+需要命中判定和完整回合时，改用[潮汐灯塔](games.md)。探针复用图形上下文，处理初始化失败、退出被拒绝和缺失退出事件。回到桌面后检查能否重新进入，旧会话的延迟回调不得结束新会话。前端恢复只说明页面可操作，若系统仍显示旧会话，先从系统退出再测。
+
 ## WebXR 最小验收
 
 按[平台能力说明](https://developer.picoxr.com/zh/document/web/webxr/)和 [requestSession 契约](https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/requestSession)依次测，记录最先失败的一步。
@@ -40,6 +42,20 @@ python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
 2. [最小 PWA](https://webspatial.dev/docs/how-to/minimal-pwa) 正式部署使用 HTTPS，在每个 HTML 入口链接 Manifest 并以 JSON MIME 提供。检查 `name` 或 `short_name`、`start_url`，`display` 取 `standalone` 或 `minimal-ui`。提供 `any` 和不透明、无圆角、至少 1024² 的 `maskable` 图标。隐藏系统导航时提供应用内返回。
 3. 用本地 SDK 联调时先记录依赖、锁文件、环境配置和已有 override。优先在独立副本上切换，逐包核对实际解析路径。中途失败只恢复本次改动。
 4. 在支持的 PICO 版本上用“以独立应用运行”验证 URL，分别观察普通标签页回退和独立运行的实际空间效果。用实际页面的标题、最终 URL 和窗口形态回读，点击“打开”或服务器返回 200 都不足以确认目标页已进入独立窗口。React 使用引用访问空间元素，空间属性更新遵循运行时限制。验证多窗口、前后台和重开。商店网页能否提交另看[Web 首发](release-and-pxrc.md)。
+
+### 计时器 Tide Desk
+
+从目标工程根目录创建。需要 Node.js 22.14+ 和 npm，推荐 Node 24。确认允许获取锁文件里的公开依赖后，缺少缓存时才去掉 `--offline`。PowerShell 可用 `npm.cmd` 分行执行，每步检查 `$LASTEXITCODE`，`python3` 改用 `python`。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" webspatial ./tide-desk &&
+  npm ci --prefix ./tide-desk --ignore-scripts --offline &&
+  npm run build --prefix ./tide-desk &&
+  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./tide-desk/dist
+```
+
+[React 入口](../assets/webspatial/app.jsx)锁定 [WebSpatial React SDK](https://registry.npmjs.org/@webspatial%2freact-sdk/latest) 与 Core 2.0.0。JSX 使用 SDK runtime。对照 `SpatialBoot`、`enable-xr` 和 [`--xr-back`](https://webspatial.dev/docs/api/react-sdk/css-api/back)。[构建脚本](../assets/webspatial/build.cjs)生成 PWA 图标和静态包。只服务 `dist`，访问 `http://127.0.0.1:18765/` 和 `/?flat`。确认选时长、开始、暂停、继续、重置、后台恢复和到时状态。计时以截止时间校准，刷新页面会重置。独立 Web App 另查层次、交互和窗口恢复。
 
 ## Unity、Unreal、Native OpenXR
 

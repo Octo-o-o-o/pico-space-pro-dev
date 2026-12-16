@@ -53,7 +53,7 @@ Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-
 | 同一组织开发另一款应用 | 在“应用”页点“沿用组织，另起应用草稿”。核实保留的组织、展示名称、网站和邮箱。原应用标识、政策网址和按应用授权的角色要重新填写 |
 | 更正已关联应用的管理名称、类型或包名 | 确认后清除关联的 App ID、应用级角色记录和政策网址。重新比对官网。选择 Web 会移除原包名 |
 
-自查仅统计本机已录内容，无法证明登录、认证、权限或邮箱绑定。双窗口与 GLB 示例包名、含大写字母或受限前缀的包名标“待核”，已有包名保留原值。正式创建前在控制台确认可用性。
+自查仅统计本机已录内容，无法证明登录、认证、权限或邮箱绑定。双窗口、GLB、Light Grove 和 Hand Signal 的默认示例包名、含大写字母或受限前缀的包名标“待核”，已有包名保留原值。正式创建前在控制台确认可用性。
 
 保存会下载明文 UTF-8 文件 `pico-developer.private.json`。工具不自动保存、同步或提交。下载后将文件移入仓库外的私人目录，按应用分开保存，注意浏览器可能追加序号。仅在明确需要时提供本机文件路径，跳过未授权的目录和资料。不要把原文件贴进对话、工单或仓库。
 
@@ -78,9 +78,9 @@ python3 -B ".agents/skills/pico-space-pro-dev/scripts/inspect_apk.py" \
 py -3 -B ".\.agents\skills\pico-space-pro-dev\scripts\inspect_apk.py" --apkanalyzer "$env:ANDROID_HOME\cmdline-tools\latest\bin\apkanalyzer.bat" --developer-profile "$HOME\Private\pico-developer.private.json" ".\app.apk"
 ```
 
-对比 `profile_package` 与 `pvr.app.id`，不输出草稿中的 ID 和联系信息。原 APK 报告仍含包名、权限及构建信息。完整 APK 未声明可选键时标 `NOT_DECLARED`。若使用要求该键的平台服务，加 `--require-app-id`，此时草稿需要填写 App ID，完整 APK 缺键会失败。键存在但缺少预期值、作用域不明、引用资源、重复或有分包线索时保守标 `UNKNOWN`。对得上只说明本地比对一致，需另核官网归属与签名。
+对比 `profile_package` 与 `pvr.app.id`，不输出草稿中的 ID 和联系信息。原 APK 报告仍含包名、权限及构建信息。完整 APK 未声明可选键时标 `NOT_DECLARED`。若使用要求该键的平台服务，加 `--require-app-id`，此时草稿需要填写 App ID，完整 APK 缺键会失败。键存在但缺少预期值、作用域不明、引用资源、重复、缺少分包或键出现在非 base 包时保守标 `UNKNOWN`。显式给齐同一安装集的分包，或用设备规格选择 AAB / APKS 后，仅对该组的 base 应用声明进行比对。对得上只说明本地比对一致，需另核官网归属与签名。
 
-仅记录组织时跳过 APK 比对。准备提审时，以上两种命令都可加 `--check-release-basics` 检查调试模式、内置示例包名和实验标记。更新已上架的应用时再加 `--current-version-code 42`，把 `42` 换成同渠道当前在架的版本号。CLI 只核对草稿结构与 APK 关联字段，展示资料在助手和控制台核对。
+仅记录组织时跳过 APK 比对。准备提审时，以上两种命令都可加 `--check-release-basics` 检查调试模式、`testOnly`、内置示例包名和实验标记。更新已上架的应用时再加 `--current-version-code 42`，把 `42` 换成同渠道当前在架的版本号。CLI 只核对草稿结构与 APK 关联字段，展示资料在助手和控制台核对。
 
 ## 可选的 PICO CLI 登录
 

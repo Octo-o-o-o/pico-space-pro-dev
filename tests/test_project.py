@@ -1,5 +1,6 @@
 """Project evidence must never execute the inspected workspace or promote a hint to a fact."""
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -94,3 +95,85 @@ class InventoryTests(unittest.TestCase):
         self.write("examples/demo/app.js", "const xr = navigator.xr")
         self.assertEqual(inventory(self.root)["candidates"], [])
         self.assertEqual(inventory(self.root / "examples/demo")["candidates"], [{"kind": "web", "root": "."}])
+
+    @unittest.skipUnless(os.name == "nt", "Windows junction")
+    def test_windows_junction_is_pruned(self):
+        import _winapi
+        project = self.root / "project"
+        project.mkdir()
+        self.write("other/settings.gradle", "com.pico.spatial")
+        link = project / "outside"
+        _winapi.CreateJunction(str(self.root / "other"), str(link))
+        self.addCleanup(link.rmdir)
+        report = inventory(project)
+        self.assertEqual(report["omission_reasons"], {"outside": "link_or_reparse_point"})
+        self.assertEqual(report["candidates"], [])
+        self.assertEqual(report["evidence"], [])
+
+    def test_web_component_and_dependencies_are_distinct(self):
+        self.write("app/package.json", '{"dependencies":{"three":"^0.181.0","aframe":"1.7.0"}}')
+        self.write("app/src/Preview.mjs", "/* navigator.xr */ // navigator.xr")
+        report = inventory(self.root)
+        self.assertFalse(report["candidates"])
+        self.assertIn("three ^0.181.0", report["evidence"][0]["hints"])
+        self.write("app/src/Nested/Viewer.tsx", "const uri = 'https://local'; const xr = navigator?.xr")
+        self.assertEqual(inventory(self.root)["candidates"], [{"kind": "web", "root": "app"}])
+        self.write("site/package-lock.json", '{"packages":{"node_modules/@webspatial/react-sdk":{"version":"2.0.0-rc.1"}}}')
+        self.assertIn("@webspatial/react-sdk 2.0.0-rc.1", str(inventory(self.root)))
+
+    def test_unreal_and_unity_lock_no_private_data(self):
+        self.write("ue/Space.uproject", """{"EngineAssociation":"5.8", "Plugins":[
+            {"Name":"PICOXR","Enabled":false},{"Name":"OpenXR","Enabled":true},
+            {"Name":"PrivateProject","Enabled":true}]}""")
+        self.write("u/Packages/packages-lock.json", """{"dependencies":{
+            "com.unity.xr.openxr":{"version":"1.14.0-pre.1","depth":0},
+            "com.bytedance.pico.xr":{"version":"file:PrivateProject"}}}""")
+        report = inventory(self.root)
+        self.assertEqual({r["kind"] for r in report["candidates"]}, {"unity", "unreal"})
+        for token in ["EngineAssociation 5.8", "PICOXR disabled", "OpenXR enabled", "1.14.0-pre.1"]:
+            self.assertIn(token, str(report))
+        self.assertNotIn("PrivateProject", str(report))
+
+    def test_gradle_wrapper_modules_prerelease_and_comments(self):
+        self.write("gradle/wrapper/gradle-wrapper.properties",
+                   r"distributionUrl=https\://private-host/d/gradle-8.10.2-bin.zip")
+        self.write("settings.gradle.kts", 'include(\n ":app", ":lib:viewer"\n)\n// include(":fake")')
+        self.write("build.gradle.kts", '/* compileSdk 28 */\nimplementation("com.pico.spatial:bom:6.4.0-alpha01")')
+        self.write("libs.versions.toml", 'picoBom = "6.4.0-alpha01"')
+        self.write("AndroidManifest.xml", "<!-- pico.spatial.use_experimental_api --><application/>")
+        output = str(inventory(self.root))
+        for token in ("Gradle 8.10.2", "include :lib:viewer", "include :app",
+                      "literal BOM 6.4.0-alpha01", "picoBom 6.4.0-alpha01"):
+            self.assertIn(token, output)
+        for token in (":fake", "private-host", "compileSdk", "use_experimental_api"):
+            self.assertNotIn(token, output)
+
+    def test_omission_reasons_and_bom(self):
+        self.write("big/App.vue", " " * (LIMIT + 1))
+        self.write("malformed/package.json", "{")
+        self.write("bad.ts").write_bytes(b"\xff")
+        self.write("bom/package.json", '\ufeff{"dependencies":{"@types/webxr":"0.5.0"}}')
+        report = inventory(self.root)
+        self.assertEqual(report["candidates"], [{"kind": "web", "root": "bom"}])
+        self.assertEqual(report["omission_reasons"], {
+            "big/App.vue": "too_large", "malformed/package.json": "invalid_metadata", "bad.ts": "not_utf8"
+        })
+
+    def test_include_build_is_not_a_module_and_manifest_values_stay_local(self):
+        self.write("settings.gradle", '\n' * 100_000 + 'includeBuild("tools")\ninclude ":pico"')
+        self.write("AndroidManifest.xml", '<meta-data android:name="pvr.app.id" android:value="private"/>')
+        self.write("app/build.gradle", 'compileSdk(35)\ntargetSdk = 35\nminSdk35')
+        hints = {item["path"]: item["hints"] for item in inventory(self.root)["evidence"]}
+        self.assertEqual(hints["settings.gradle"], ["include :pico"])
+        self.assertEqual(hints["AndroidManifest.xml"], ["pvr.app.id"])
+        self.assertEqual(hints["app/build.gradle"], ["compileSdk 35", "targetSdk 35"])
+
+    def test_manifest_version_spellings_do_not_alias_one_another(self):
+        self.write("AndroidManifest.xml", """<application>
+          <meta-data android:name="pvr.sdk.version_code" android:value="6000"/>
+          <meta-data android:name="pico.spatial.stage.id" android:value="MyStage"/>
+          <category android:name="com.example.IMMERSIVE_HMD"/>
+          <!-- pxr.sdk.version_code -->
+        </application>""")
+        hints = inventory(self.root)["evidence"][0]["hints"]
+        self.assertEqual(set(hints), {"pvr.sdk.version_code", "pico.spatial.stage.", "IMMERSIVE_HMD"})

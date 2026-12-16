@@ -168,8 +168,8 @@ const limits = {description:500, organization:128, developerId:128, appId:128, p
 const urls = ['website','agreement','privacy','terms'];
 const reserved = ['com.epicgames','com.unity','com.test','com.DefaultCompany','com.vr','com.xr','com.UnityTechnologies'];
 function packageNote(value) {
-  if (/^org\.example\.windowpair(?:\.model)?(?:\.os62)?$/.test(value))
-    return t('这是双窗口或 GLB 示例包名。正式应用请使用自己的包名。','This is a window pair or GLB sample. Use your own production package.');
+  if (/^org\.example\.(?:(?:windowpair(?:\.model)?|lightgrove)(?:\.os62)?|handsignal)$/.test(value))
+    return t('这是技能自带的示例包名。正式应用请使用自己的包名。','This package name belongs to a bundled example. Use your own production package.');
   if (reserved.some(p=>value.startsWith(p)) || /[A-Z]/.test(value))
     return t('新建应用请使用小写并避开受限前缀。已有应用请保留原值，按控制台核对。','New apps need lowercase names outside restricted prefixes. Preserve the exact package for an existing app and verify it in the console.');
   return '';

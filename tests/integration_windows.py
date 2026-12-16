@@ -6,13 +6,15 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts._local import command_args, executable, local_path
+
 FLAG = "pico.spatial.use_experimental_api"
 TEST_ID = "1234567890123456789"
 ZERO_OVERLAY = f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -36,20 +38,24 @@ def file_digest(path):
         return digest(stream)
 
 
-def verify(apk, analyzer, sdk, marker, has_model):
+def verify(apk, analyzer, sdk, marker, options):
     command = [sys.executable, "-B", str(ROOT / "scripts/inspect_apk.py"),
                "--fail-on-experimental", str(apk), "--apkanalyzer"]
-    package = "org.example.windowpair" + (".model" if has_model else "")
+    namespace = ("org.example.handsignal" if options.hands else
+                 "org.example.lightgrove" if options.stage else "org.example.windowpair")
+    package = options.application_id or (namespace + (".model" if options.model else ""))
     if sdk == "6.2.8":
         package += ".os62"
     metadata = json.loads((apk.parent / "output-metadata.json").read_text(encoding="utf-8"))
-    variant = "os62Debug" if sdk == "6.2.8" else "os63Debug"
+    variant = "debug" if options.hands else "os62Debug" if sdk == "6.2.8" else "os63Debug"
     files = [item["outputFile"] for item in metadata["elements"]]
     if metadata["variantName"] != variant or metadata["applicationId"] != package or files != [apk.name]:
         raise RuntimeError("The Gradle output does not identify the intended variant and file.")
     sha = file_digest(apk)
     args = ["--expect-sdk", sdk, "--expect-package", package, "--expect-sha256", sha,
-            "--pico-os", sdk.rsplit(".", 1)[0]]
+            "--pico-os", sdk.rsplit(".", 1)[0], "--require-launcher", "--expect-abi", "arm64-v8a"]
+    if options.build_tools:
+        args.extend(["--check-signature", "--check-alignment", "--check-elf-16k"])
     profile = apk.parent / "test profile.json"
     profile.write_text(json.dumps({"schema": "pico-developer/v1", "appType": "spatial",
                                    "package": package, "appId": TEST_ID}), encoding="utf-8")
@@ -59,6 +65,20 @@ def verify(apk, analyzer, sdk, marker, has_model):
     if result.returncode != expected_exit:
         raise RuntimeError(f"{sdk}: expected exit {expected_exit}, got {result.returncode}")
     data = json.loads(result.stdout)
+    hand_permission = "com.picovr.permission.HAND_TRACKING"
+    permissions = set(data["requested_permissions"])
+    if options.hands:
+        if hand_permission not in permissions or permissions - {
+                hand_permission, package + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}:
+            raise RuntimeError("Unexpected permissions in the hand readiness demo.")
+    elif hand_permission in permissions:
+        raise RuntimeError("Ordinary signal selection must not require hand tracking access.")
+    if options.build_tools:
+        if not data["signature_valid"] or not data["zip_aligned_16k"] or len(data["signer_sha256"]) != 1:
+            raise RuntimeError("Signing or alignment check failed.")
+        for field in ("signatures_valid", "zip_aligned_16k", "elf_aligned_16k"):
+            if data["checks"][field]["status"] != "MATCH":
+                raise RuntimeError(f"Failed comparison for {field}")
     expected_id = "MATCH" if marker == "0" else "NOT_DECLARED"
     if data["checks"]["pvr.app.id"]["status"] != expected_id or TEST_ID.encode() in result.stdout:
         raise RuntimeError("Incorrect or unredacted PICO App ID comparison")
@@ -68,7 +88,7 @@ def verify(apk, analyzer, sdk, marker, has_model):
     metadata = data["pico_metadata"]
     expected = {
         "package": package,
-        "launcher_declarations": ["org.example.windowpair.Launcher"],
+        "launcher_declarations": [namespace + ".Launcher"],
         "min_sdk": "35", "target_sdk": "35", "native_lib_dirs": ["arm64-v8a"],
         "debuggable": "true", "experimental_flag_present": marker is not None,
         "sha256": sha,
@@ -81,9 +101,14 @@ def verify(apk, analyzer, sdk, marker, has_model):
          analyzer, "--check-release-basics", "--current-version-code", "1",
          "--developer-profile", str(profile)], stdout=subprocess.PIPE, timeout=120)
     checks = json.loads(release.stdout)["checks"]
+    samples = {"org.example.windowpair", "org.example.windowpair.model", "org.example.lightgrove",
+               "org.example.handsignal"}
+    sample = package.removesuffix(".os62") in samples
     if (release.returncode != 1 or TEST_ID.encode() in release.stdout
             or any(checks[k]["status"] != "MISMATCH" for k in
-                   ("debuggable", "sample_package", "version_code_increase"))
+                   ("debuggable", "version_code_increase"))
+            or checks["sample_package"]["status"] != ("MISMATCH" if sample else "MATCH")
+            or checks["test_only"]["status"] != "MATCH"
             or checks["experimental_flag_present"]["status"] != ("MATCH" if marker is None else "MISMATCH")
             or checks["profile_package"]["status"] != "MATCH"):
         raise RuntimeError("A matching developer profile must not hide a debug sample or unchanged version.")
@@ -116,34 +141,51 @@ def main():
     parser.add_argument("--gradle", default="gradle", help="Gradle 8.10.2 executable")
     parser.add_argument("--apkanalyzer", default="apkanalyzer")
     parser.add_argument("--online", action="store_true", help="Let Gradle resolve dependencies online")
-    parser.add_argument("--model", type=Path, help="Also verify this local GLB is packaged uncompressed")
+    parser.add_argument("--build-tools", action="store_true", help="Check signatures, ZIP and ELF alignment (Build Tools 35+)")
+    example = parser.add_mutually_exclusive_group()
+    example.add_argument("--model", type=local_path, help="Also verify this local GLB is packaged uncompressed")
+    example.add_argument("--stage", action="store_true", help="Build the mixed-reality Stage game")
+    example.add_argument("--hands", action="store_true", help="Build the OS 6.3 hand readiness demo")
+    parser.add_argument("--application-id", help="Test a custom Android application ID")
     args = parser.parse_args()
-    gradle = shutil.which(args.gradle)
-    analyzer = shutil.which(args.apkanalyzer)
-    if not gradle or not analyzer:
-        parser.error("Provide Gradle and apkanalyzer on PATH or via their options.")
-    with tempfile.TemporaryDirectory(prefix="window pair ") as directory:
+    try:
+        gradle = str(Path(executable(args.gradle)).absolute())
+        analyzer = str(Path(executable(args.apkanalyzer)).absolute())
+        if args.build_tools:
+            executable("apksigner")
+            executable("zipalign")
+    except (ValueError, OSError):
+        parser.error("Check Gradle, apkanalyzer and optional Build Tools paths.")
+    with tempfile.TemporaryDirectory(prefix="spatial app ") as directory:
         project = Path(directory) / "demo"
         env = dict(os.environ, ANDROID_USER_HOME=str(Path(directory) / "android"))
-        create = [sys.executable, "-B", str(ROOT / "scripts/create_example.py"), "windows", str(project)]
+        sample = "hands" if args.hands else "stage" if args.stage else "windows"
+        create = [sys.executable, "-B", str(ROOT / "scripts/create_example.py"), sample, str(project)]
+        if args.application_id:
+            create.extend(["--application-id", args.application_id])
         if args.model:
+            args.model = args.model.resolve(strict=True)
             create.extend(["--model", str(args.model)])
         subprocess.run(create, check=True)
         outputs = {}
-        for sdk, marker in (("6.3.4", None), ("6.2.8", "1"), ("6.3.4", "0")):
+        cases = [("6.3.4", None)]
+        if not args.hands:
+            cases.extend([("6.2.8", "1"), ("6.3.4", "0")])
+        for sdk, marker in cases:
             if marker == "0":
                 overlay = project / "app/src/os63Debug/AndroidManifest.xml"
                 overlay.parent.mkdir()
                 overlay.write_text(ZERO_OVERLAY, encoding="utf-8")
-            command = [str(Path(gradle).absolute()), "--no-daemon", "--max-workers=4",
-                       "--console=plain", "-Pandroid.builder.sdkDownload=false"]
+            command = command_args(gradle, "--no-daemon", "--max-workers=4",
+                                   "--console=plain", "-Pandroid.builder.sdkDownload=false")
             if not args.online:
                 command.append("--offline")
-            flavor = "os63" if sdk == "6.3.4" else "os62"
+            flavor = "" if args.hands else "os63" if sdk == "6.3.4" else "os62"
             subprocess.run(command + [f":app:assemble{flavor.capitalize()}Debug"], cwd=project, env=env,
                            check=True, timeout=600)
-            apk = project / "app/build/outputs/apk" / flavor / f"debug/app-{flavor}-debug.apk"
-            sha = verify(apk, analyzer, sdk, marker, args.model is not None)
+            filename = f"app-{flavor}-debug.apk" if flavor else "app-debug.apk"
+            apk = project / "app/build/outputs/apk" / flavor / "debug" / filename
+            sha = verify(apk, analyzer, sdk, marker, args)
             for other, previous in outputs.items():
                 if other != apk and file_digest(other) != previous:
                     raise RuntimeError("The other SDK's APK changed.")

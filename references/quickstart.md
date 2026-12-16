@@ -2,6 +2,21 @@
 
 先查目标目录的说明和现有工程，排除技能自带的 `assets/`、缓存与第三方样例。找到现有工程时复用其入口和测试。创建示例仅适用于明确需要新工程或独立对照的任务。不要在技能安装目录内编译。
 
+## 选一个最小示例
+
+在目标项目根目录运行 `python3 -B "$SKILL/scripts/create_example.py" 类型 ./新目录`。下文的 `SKILL` 指向本技能。Windows PowerShell 用 `python -B "$Scripts\create_example.py" game .\tidekeeper`，变量定义和环境自查见[开发环境](hosts.md)。
+
+| 类型 | 目标 | 首个可观察结果 |
+|---|---|---|
+| `game` | [潮汐灯塔](games.md)，无依赖 WebGL / WebXR 游戏 | 打开 `index.html`，点空白不加分，收集六颗星后重玩 |
+| `stage` | [Light Grove](games.md)，Mixed Stage + SpatialView | 进入 Full Space，误选不加分，完成并退出 |
+| `windows` | 下文的 Android 双窗口，可带 GLB | 同一个窗口 id 的 A、B 独立计数或旋转模型 |
+| `hands` | [Hand Signal](capabilities.md)，可选手部追踪诊断 | 未授权也能计数，主动开启才进行限时状态检查 |
+| `webxr` | [VR / AR 探针](web-and-engines.md) | 分别检查支持、请求、首帧和选择事件 |
+| `webspatial` | [Tide Desk](web-and-engines.md)，React 空间计时器 | 锁定依赖构建，核对平面回退，再测独立空间窗口 |
+
+三个 Android 示例可附加 `--application-id org.example.myapp` 设置独立应用 ID。双窗与 Stage 游戏的 `os62` 仍追加 `.os62`。`hands` 只用 6.3.4，执行 `:app:assembleDebug`。该选项保留源码包与 namespace。只有 `windows` 接受 `--model`。示例包含源码和许可，自备素材的使用权另核。准备上架时另看[图标与发布检查](release-and-pxrc.md)。
+
 ## Kotlin 双窗口实验
 
 验证一个具体假设。同一个窗口 id 能否同时保留两个独立实例，按 tag 复用和关闭其中一个？[示例源码](../assets/windows/app/src/main/java/org/example/windowpair/WindowPair.kt)使用 SpatialUI 默认窗口和两个带独立计数器的详情窗口。无需模型、Editor 或追踪权限。主窗口居中，首个详情窗放左边，第二个放右边。没有头显时可按[官方模拟器实测流程](emulator.md)运行。
@@ -64,7 +79,7 @@ python3 -B "$SKILL/scripts/make_planet.py" ./orbit.glb &&
     window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
 ```
 
-使用有权使用的自包含 GLB 2 文件。`create_example.py` 只做文件头和长度初筛，未验证场景、外部资源或许可。模型复制到 `app/src/main/assets/models/card.glb`。检查 APK 中原样未压缩的 `assets/models/card.glb`。自备模型的许可单独确认。
+使用有权使用的自包含 GLB 2 文件。`create_example.py` 检查头、总长度、分块对齐、首个 JSON 块（至多 16 MiB）、内置二进制长度、`bufferView` 范围和图片引用。拒绝重复的 JSON 键、`NaN` / `Infinity` 常量及标准 `buffers` 或 `images` 中的外部 URI。压缩扩展、数据内容、完整 glTF 语义及运行时渲染另验。模型复制到 `app/src/main/assets/models/card.glb`。检查 APK 中原样未压缩的 `assets/models/card.glb`。自备模型的许可单独确认。
 
 先开 B，加载成功后点 `Turn 30°`，对照环面和卫星的变化。每次绕 Y 轴转动 30°，12 次回到 0°。另开 A 做计数对照。再次打开尚存在的 B 应保留角度，关闭后重开应回到 0°。快速成功时加载提示可能来不及显示。若成功但仍空白，检查[模型变换、视野、光照与裁切](performance-and-ecs.md)。打包一致只能确认文件传递。
 
@@ -74,7 +89,7 @@ python3 -B "$SKILL/scripts/make_planet.py" ./orbit.glb &&
 
 ## 何时用官方模板
 
-需要 Editor 场景、Volumetric 或 Stage 工程时优先查看 [PICO CLI 命令参考](https://developer.picoxr.com/zh/document/pico-cli/command-reference/)和已安装版本的 `pico-cli project create --help`。选择与目标系统匹配的 SDK。以下命令仅供已具备相应工具和创建授权的环境使用，指定新目录。
+要对照官方工程结构、使用 Editor 场景或 Volumetric 时，先查看 [PICO CLI 命令参考](https://developer.picoxr.com/zh/document/pico-cli/command-reference/)和已安装版本的 `pico-cli project create --help`。选择与目标系统匹配的 SDK。以下命令仅供已具备相应工具和创建授权的环境使用，指定新目录。
 
 ```sh
 pico-cli project create --sdk-type spatial --template stage --sdk 6.3.4 \

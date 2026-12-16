@@ -1,0 +1,13 @@
+{
+  "name": "Tide Desk",
+  "short_name": "Tide Desk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#104850",
+  "background_color": "#ecf1e6",
+  "icons": [
+    { "src": "icon-512.png", "sizes": "512x512", "purpose": "any", "type": "image/png" },
+    { "src": "icon-1024.png", "sizes": "1024x1024", "purpose": "maskable", "type": "image/png" }
+  ]
+}

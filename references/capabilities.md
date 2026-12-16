@@ -12,6 +12,28 @@
 - `NOT_IN_FULL_SPACE` 提示进入 Stage，`WITHOUT_PERMISSION` 提供说明与降级，`DEVICE_NOT_SUPPORTED` 查配对、模式和设备支持。`SUPPORTED` 后仍要检查新样本、时间戳和有效性。
 - 使用 `latestData`、监听或 `dataFlow` 其中合适的一条。追踪位姿在 Stage 空间，应用到局部实体前先转换。离开、撤权或丢跟踪时停用陈旧数据并解除订阅。最后一个使用者退出时由所有者调用 `stop()`。重新进入后验证不会重复订阅。
 
+## 手部诊断示例 · Hand Signal
+
+仅为眼手选择、高亮或手柄按钮时先用 UI 事件。需要查看追踪状态时，另建 `hands` 工程。使用 JDK 17、Gradle 8.10.2、Platform 35 和 BOM 6.3.4，只有一条 SDK 路径。工具准备见[宿主环境](hosts.md)。从目标项目根目录执行。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" hands ./hand-signal &&
+  (cd hand-signal && gradle --offline :app:assembleDebug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" hand-signal/app/build/outputs/apk/debug/app-debug.apk \
+    --expect-package org.example.handsignal --expect-sdk 6.3.4 --pico-os 6.3 --require-launcher \
+    --check-signature --check-alignment --check-elf-16k --fail-on-experimental
+```
+
+[完整入口](../assets/hands/app/src/main/java/org/example/handsignal/HandSignal.kt)遵循[运行时权限流程](https://developer.android.com/training/permissions/requesting)。默认窗口只用普通事件。源码清单仅申请 `com.picovr.permission.HAND_TRACKING`，检查成品时还可能看到 AndroidX 生成的本包动态接收器权限。安装与传感器授权分别核对。
+
+1. **不授权**　首屏不应主动弹权限框。点击 Tap test 或窗口有焦点时按 `T`，计数加一。此时无需追踪数据。获准测试拒权时再点 Allow hand access 并拒绝，确认还能操作普通按钮，且没有重复请求。
+2. **明确授权后**　允许访问、进入 Full Space、点击 Check for 10s 是分开的动作。进入空间本身不会启动 Provider。一次检查只调用一次 `start()`，显示 `state`、`supportState` 和剩余时间。`PENDING` 时先读原因。收不到数据、拒权和不支持分开判断。
+3. **观察**　[状态逻辑](../assets/hands/app/src/main/java/org/example/handsignal/Signal.kt)只暂存左右手 aim / pinch 的就绪位和本地收样时间。`ready` 表示数据可用，不等同于发生捏合。超过 500 毫秒未收到新样本时不再显示上次结果。这是示例的 UI 阈值，不能代表传感器测量时刻、设备时延或 SDK 保证。
+4. **停止**　测试 Stop、Exit、切后台、到时、撤权及重新进入。停止订阅并调用 `stop()`，回到普通按钮。示例不落盘、不打印、不上传姿态。真实追踪精度、左右手遮挡和恢复仍需获得授权的真机。模拟器的主机摄像头联动是另一项采集行为。
+
+只有调试包已安装且获准启动时，才能按[模拟器指南](emulator.md)用 `launch hands`。应用默认 ID 为 `org.example.handsignal`，可在创建时用 `--application-id` 更改。此模板未提供 `os62`。
+
 ## 能力与条件
 
 下表中的追踪指原始数据。权限简称均以前缀 `com.picovr.permission.` 展开。依据 [SDK 更新说明](https://developer.picoxr.com/zh/document/spatial-sdk/release-notes/)，6.2.8 起手部与 MR 空间数据需在清单声明之外获得运行时授权。视线按其专题处理。

@@ -24,6 +24,8 @@
 
 参见[默认容器](https://developer.picoxr.com/zh/document/spatial-sdk/about-the-default-spatial-container-and-default-activity/)与[自定义 Activity](https://developer.picoxr.com/zh/document/spatial-sdk/customize-the-activity-for-spatial-containers/)。
 
+[Light Grove](games.md) 演示默认窗口打开 Mixed Stage，在 SpatialView 添加和释放实体。先用面板或键盘核对回合，再独立验证碰撞体和空间手势。切换视高后检查原有窗口有无遮挡。
+
 ## 生命周期与恢复
 
 - [窗口](https://developer.picoxr.com/zh/document/spatial-sdk/manage-the-lifecycle-and-state-of-window-containers/)最小化通常经过 `ON_PAUSE → ON_STOP`，关闭还会 `ON_DESTROY`。用 `isFocused`、`isOnstage`、`isSighted` 分清焦点、完整可见和部分可见。遮挡未必引发停止事件。

@@ -1,0 +1,10 @@
+{
+  "name": "pico-space-pro-browser-checks",
+  "private": true,
+  "scripts": {
+    "test": "node game-logic.cjs && node browser.cjs chromium && node game.cjs chromium && node icons.cjs chromium && node developer.cjs chromium && node browser.cjs webkit && node game.cjs webkit && node icons.cjs webkit && node developer.cjs webkit"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

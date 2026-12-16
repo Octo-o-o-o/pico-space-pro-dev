@@ -11,13 +11,27 @@
 对照[发布准备](https://developer.picoxr.com/zh/document/distribute/app-publish-prepare/)和[非 Web 首发指南](https://developer.picoxr.com/zh/document/distribute/app-publish-first-version/)，检查**计划送审的那个包**。
 
 - [成品清单和签名](verification.md)　确认应用身份、包名、版本、渠道、签名连续性、入口和目标设备。首次上传前确定包名，避开保留前缀。官方对首发前更名有不同说明，勿依赖上传后修改。包内若声明 `pvr.app.id`，应与目标应用一致。
-- **本地筛查**　用[检查脚本](verification.md)的 `--check-release-basics` 排查调试模式、内置示例包名和实验标记。包名与草稿匹配时也要单独检查。另核正式签名与实际渠道。
+- **本地筛查**　用[检查脚本](verification.md)的 `--check-release-basics` 排查调试模式、`testOnly`、内置示例包名和实验标记。包名与草稿匹配时也要单独检查。另核正式签名与实际渠道。
 - **更新**　首发指南对同渠道更新写“大于等于”，[新版控制台更新日志](https://developer.picoxr.com/zh/document/distribute/new-console-release-notes/)自 0.5.12 起写“大于”。按后一条预审，用 `--current-version-code` 传同渠道在架 `versionCode`，勿用展示用的 `versionName`。首发无在架值。原版本驳回后修改重提按页面提示处理。
 - **设备与 ABI**　R1002 要求 64 位。核对原生库和目标设备 ABI，不能仅据此推出 arm64 是唯一合法 ABI。无原生库时不能因空列表判失败。按当前消费者商店上传页，包含 PICO 4 / Neo3 系列时 `minSdk` ≤29，仅 PICO 4 Ultra 时 ≤34。Kotlin Spatial 的 ≥35 基线应单独规划 Swan 版本。
 - **包体**　R1003 和上传页写 APK ≤4 GB，准备页写 ≤3 GB。可先按 3 GB 做工程预算，再核实际渠道限制。资源包另查数量、大小与加载路径。
 - **空间与 XR**　按[实验接口规则](routes.md)核验调用与标记。若包含 `IMMERSIVE_HMD`，核对 `pvr.sdk.version` 或 `pxr.sdk.version_code`。按真实 SDK 产物核对，不手改数字冒充版本。
 - **全球商店 SDK**　2026-12-16 在[大陆控制台](https://developer-cn.picoxr.com/newconsole/)的“我的应用”看到公告，自 2026-10-08 起 Space Pro 全球商店要求 SDK 0.13.2 或 V6.0.0 及以上。首发指南在 Swan 含美国地区的场景仍列 Unity 0.13.1、Unreal 0.13.2 或相应 version code ≥6000。仅凭 Unity 0.13.1 暂不判通过。对照当前公告、目标引擎、商店地区与上传页复核。此处不替代 Kotlin Spatial SDK 与 PICO OS 的兼容性检查。
 - **权限与服务**　R5001/2 要求最小、受支持的权限，检查首次启动、拒绝、撤销与恢复。`targetSdkVersion` ≥23 是该条款的下限，Kotlin 构建要求另查。R9002 核对 Firebase、Cloud Messaging、OneSignal 等依赖及设备缺少 GMS 时的关键路径，逐项查具体服务。
+
+### 先做一遍本地产物预审
+
+原生模板使用 AGP 默认的 release 构建类型。双窗口和 Stage 有两个 flavor。Hand Signal 使用 `:app:assembleRelease`，没有 `os63` 前缀。以 Stage 为例，运行 `gradle --offline :app:assembleOs63Release` 后从对应的 `output-metadata.json` 确认实际文件。原始模板未配置正式签名或启用 R8。未签名的 release 会在签名检查失败，debug 会在禁止调试检查失败。启用混淆前按所用 SDK 核实保留规则，检查 release 首屏、资源加载、反射路径和回归结果，单独保留对应 mapping。不要把签名凭据提交到仓库。
+
+对最终签名的 Kotlin Spatial 包，在技能目录按实际版本和目标 OS 执行下列检查。`APK` 是已确认路径，`APP_ID` 是正式包名，`CERT_SHA256` 是独立取得的签名证书摘要。签名更新或多签名应用另核连续性。引擎项目不要套用 Kotlin 的 SDK 字段。
+
+```sh
+python3 -B scripts/inspect_apk.py "$APK" --expect-package "$APP_ID" \
+  --require-launcher --check-release-basics --expect-cert-sha256 "$CERT_SHA256" \
+  --expect-sdk 6.3.4 --pico-os 6.3 --check-alignment --check-elf-16k
+```
+
+示例假设含有 `arm64-v8a` 或 `x86_64` 原生库。无对应库时省略 `--check-elf-16k`。两项对齐检查用于[工程诊断](verification.md)，商店条款单独核对。还要复核安装来源、权限、商店元数据、真实设备行为与提交范围。`os62` 例子引入的实验键会触发失败，不能直接发布。不要用值 0 屏蔽预审。
 
 ## Web 应用
 
@@ -33,6 +47,16 @@
 - R1001 核对名称、图标和资源库入口的一致性。Swan 要求分层图标。每层 PNG、1024×1024、≤4 MB，共 2–3 层。`icon_bg.png` 内切圆内全部不透明，`icon_fg2.png` 不能全透明，`icon_fg3.png` 可选。检查缩放、悬停和裁切。另备平台展示图标，PWA icons 单独处理。
 - [应用内分层配置](https://developer.picoxr.com/zh/document/spatial-toolkit/manage-app-icon/)与平台素材分开验证。`pico-cli project icon create` 面向 Android Gradle。Unity Spatial 不支持 Unity Icon Configurator。应用配置会写工程，AI 分层会上传素材，分别确认授权。
 - 页面规格冲突时可按名称 ≤30 字、一句话简介 ≤60 字、宽海报 2560×1440 且 ≤4 MB 准备。记录这是保守预算。按类型与地区核对隐私政策、主体、授权、评级、备案、软著、内购与审核说明，避免将平台清单当成通用法律结论。
+
+### 制作两层或三层图标对照
+
+用本机浏览器打开[图标工具](../assets/icons/index.html)，选择 Light Grove、Window Pair 或 Hand Signal，预览图层错位。把每一层分别保存到同一新目录，保留下载文件名。做两层对照时先勾选“将两个前景合为一层”，再导出两张图。原生样例自带 Android 矢量图标，导出文件不会自动改写工程或提交素材。
+
+```sh
+python3 -B scripts/inspect_icons.py ./layers
+```
+
+[图层检查](../scripts/inspect_icons.py)在技能目录运行，支持 8 位非交错 PNG，检查尺寸、分块、CRC、解压、按像素中心计算的内切圆不透明度和前景可见像素。0 为所查条件通过，1 为发现问题，2 为参数或读取错误。额外 PNG、不支持的编码、大小超过 4,000,000 字节且不超过 4 MiB 时需人工确认，返回 3。应再检查实际应用配置、头显裁切和商店预览。
 
 ## 真机验收摘录
 

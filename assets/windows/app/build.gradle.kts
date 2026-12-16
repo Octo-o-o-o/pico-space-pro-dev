@@ -11,7 +11,8 @@ android {
     namespace = "org.example.windowpair"
     compileSdk = 35
     defaultConfig {
-        applicationId = if (preview) "org.example.windowpair.model" else "org.example.windowpair"
+        val defaultId = if (preview) "org.example.windowpair.model" else "org.example.windowpair"
+        applicationId = providers.gradleProperty("sampleAppId").orElse(defaultId).get()
         minSdk = 35
         targetSdk = 35
         versionCode = 1

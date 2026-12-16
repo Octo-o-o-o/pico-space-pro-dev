@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -28,6 +30,16 @@ def manifest(body="", permissions=""):
 
 
 FLAG_ZERO = f'<meta-data a:value="0" a:name="{apk.FLAG}"/>'
+
+
+def shared_object(align=16384, machine=183, relro=None, memory=0x6000):
+    """Small independent ELF64 fixture with a writable LOAD and optional read-only tail."""
+    segments = [(1, 6, 0, 0, 0, 512, memory, align)]
+    if relro is not None:
+        segments.append((0x6474E552, 4, 0, 0, 0, 0, relro, 1))
+    header = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01", 3, machine, 1, 0,
+                         64, 0, 0, 64, 56, len(segments), 0, 0, 0)
+    return (header + b"".join(struct.pack("<IIQQQQQQ", *s) for s in segments)).ljust(512, b"\0")
 
 
 class ManifestTests(unittest.TestCase):
@@ -80,6 +92,9 @@ class ManifestTests(unittest.TestCase):
 
 class InspectorTests(unittest.TestCase):
     def setUp(self):
+        resolver = patch("scripts._local.executable", side_effect=lambda name: name)
+        resolver.start()
+        self.addCleanup(resolver.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "test app.apk"
@@ -211,12 +226,12 @@ class InspectorTests(unittest.TestCase):
     def test_windows_default_resolves_batch_file_and_keeps_explicit_path(self, run):
         analyzer = r"C:\SDK Tools\bin\apkanalyzer.bat"
         run.return_value.stdout = manifest()
-        with patch.object(apk.sys, "platform", "win32"), patch.object(apk.shutil, "which", return_value=analyzer) as which:
+        with patch("scripts._local.executable", side_effect=[analyzer, "custom.bat"]) as resolver:
             self.assertEqual(self.run_cli()[0], 0)
             self.assertEqual(run.call_args.args[0][0], analyzer)
             self.assertEqual(self.run_cli("--apkanalyzer", "custom.bat")[0], 0)
             self.assertEqual(run.call_args.args[0][0], "custom.bat")
-            which.assert_called_once_with("apkanalyzer")
+            self.assertEqual([call.args[0] for call in resolver.call_args_list], ["apkanalyzer", "custom.bat"])
 
     @patch("scripts.inspect_apk.subprocess.run")
     def test_strict_and_normal_exit_codes(self, run):
@@ -312,6 +327,64 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(apk.inspect(self.path, "tool")["native_lib_dirs"], ["arm64-v8a", "x86_64"])
 
     @patch("scripts.inspect_apk.subprocess.run")
+    def test_elf_alignment_is_independent_of_zip_and_directory_name(self, run):
+        run.return_value.stdout = manifest()
+        for payload, reason in [
+            (shared_object(4096), "load_alignment"),
+            (shared_object(24576), "load_alignment"),
+            (shared_object(machine=62), "abi_machine_mismatch"),
+            (shared_object(relro=0x3000), "writable_data_after_relro"),
+        ]:
+            with self.subTest(reason=reason):
+                with zipfile.ZipFile(self.path, "w", zipfile.ZIP_DEFLATED) as z:
+                    z.writestr("AndroidManifest.xml", b"apk")
+                    z.writestr("lib/arm64-v8a/libsample.so", payload)
+                status, out, _ = self.run_cli("--check-elf-16k", "--expect-abi", "arm64-v8a")
+                self.assertEqual(status, 1)
+                self.assertEqual(json.loads(out)["elf_libraries"][0]["reason"], reason)
+                self.assertEqual(json.loads(out)["checks"]["native_lib_dirs"]["status"], "MATCH")
+                self.assertEqual(self.run_cli("--expect-abi", "arm64-v8a")[0], 0)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_elf_relro_may_end_on_page_boundary_or_at_load_end(self, run):
+        run.return_value.stdout = manifest()
+        with zipfile.ZipFile(self.path, "a") as z:
+            z.writestr("lib/x86_64/first.so", shared_object(65536, machine=62, relro=0x4000))
+            z.writestr("lib/arm64-v8a/second.so", shared_object(relro=0x2000, memory=0x2000))
+            z.writestr("lib/arm64-v8a/third.so", shared_object())
+            z.writestr("lib/armeabi-v7a/other.so", b"32 bit")
+        status, out, _ = self.run_cli("--check-elf-16k")
+        self.assertEqual(status, 0)
+        self.assertEqual([r["min_load_alignment"] for r in json.loads(out)["elf_libraries"]],
+                         [65536, 16384, 16384])
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_elf_check_no_supported_libs_or_unreadable_is_unknown(self, run):
+        run.return_value.stdout = manifest()
+        self.assertEqual(self.run_cli("--check-elf-16k")[0], 3)
+        with zipfile.ZipFile(self.path, "a") as z:
+            z.writestr("lib/arm64-v8a/libtiny.so", shared_object()[:74])
+            z.writestr("lib/arm64-v8a/other.so", b"not an ELF")
+        self.assertEqual(self.run_cli("--check-elf-16k")[0], 3)
+        with zipfile.ZipFile(self.path, "a") as z:
+            z.writestr("lib/arm64-v8a/bad.so", shared_object(4096))
+        self.assertEqual(self.run_cli("--check-elf-16k")[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_elf_checks_an_explicit_abi_split(self, run):
+        member = self.path.with_name("abi.apk")
+        with zipfile.ZipFile(member, "w") as z:
+            z.writestr("AndroidManifest.xml", b"binary")
+            z.writestr("lib/arm64-v8a/libgame.so", shared_object())
+        base = manifest().replace(b"<application ", b'<application a:isSplitRequired="true" ')
+        split = manifest().replace(b"<manifest ", b'<manifest split="config.arm64" ')
+        run.side_effect = [SimpleNamespace(stdout=out) for out in [base, base, split]]
+        self.assertEqual(self.run_cli("--check-elf-16k")[0], 3)
+        status, out, _ = self.run_cli("--check-elf-16k", "--split", str(member))
+        self.assertEqual(status, 0)
+        self.assertEqual(json.loads(out)["checks"]["elf_aligned_16k"]["status"], "MATCH")
+
+    @patch("scripts.inspect_apk.subprocess.run")
     def test_missing_tools_invalid_manifest_and_timeouts(self, run):
         for reason in (FileNotFoundError(), subprocess.CalledProcessError(3, "tool"),
                        subprocess.TimeoutExpired("tool", 90)):
@@ -333,3 +406,230 @@ class InspectorTests(unittest.TestCase):
         self.path.unlink()
         self.assertEqual(self.run_cli()[:2], (2, ""))
         run.assert_not_called()
+
+    def test_game_features_and_containers(self):
+        src = manifest("""
+          <meta-data a:name="pvr.app.id" a:value="42"/>
+          <activity a:name=".Enter"><intent-filter>
+            <category a:name="com.picovr.intent.category.IMMERSIVE_HMD"/>
+          </intent-filter>
+          <meta-data a:name="pico.spatial.windowcontainer.id" a:value="Main"/>
+          <meta-data a:name="pico.spatial.stage.style" a:value="1"/></activity>
+        """, '<uses-feature a:name="android.hardware.vr.headtracking" a:required="false"/>')
+        facts = apk.manifest_facts(src.replace(b"<application ", b'<application a:extractNativeLibs="false" '))
+        self.assertEqual(facts["extract_native_libs"], "false")
+        self.assertEqual(facts["uses_features"][0]["required"], "false")
+        self.assertEqual(facts["immersive_hmd_declarations"], [".Enter"])
+        self.assertEqual(facts["pico_metadata"][-1]["component"], ".Enter")
+        self.assertEqual(facts["pico_metadata"][1], {"scope": "application", "name": "pvr.app.id",
+                                                     "redacted": True, "value": None})
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_early_sdk_and_partial_base(self, run):
+        run.return_value.stdout = manifest().replace(b"6.3.4", b"6.4.0-beta.1")
+        self.assertEqual(self.run_cli("--expect-sdk", "6.4.0-beta.1")[0], 0)
+        self.assertEqual(self.run_cli("--pico-os", "6.4")[0], 3)
+        run.return_value.stdout = manifest().replace(b"6.3.4", b"6.3.4.1")
+        self.assertEqual(self.run_cli("--expect-sdk", "6.3.4.1", "--pico-os", "6.3")[0], 0)
+        run.return_value.stdout = manifest().replace(b"<application ", b'<application a:isSplitRequired="true" ')
+        self.assertEqual(self.run_cli("--pico-os", "6.3")[0], 3)
+        self.assertEqual(self.run_cli("--pico-os", "6.2")[0], 1)
+        self.assertEqual(self.run_cli("--expect-sdk", "6.2.8")[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_profile_split_matching_is_scoped_and_redacted(self, run):
+        extra = self.path.with_name("split.apk")
+        with zipfile.ZipFile(extra, "w") as archive:
+            archive.writestr("AndroidManifest.xml", b"mock")
+        correct = '<meta-data a:name="pvr.app.id" a:value="00012345678901234567"/>'
+        other = correct.replace("00012345678901234567", "PrivateOtherId")
+        for in_base, in_split, expected, code in (
+                (correct, "", "MATCH", 0), (other, "", "MISMATCH", 1),
+                ("", "", "MISMATCH", 1), ("", other, "UNKNOWN", 3),
+                (correct, correct, "UNKNOWN", 3), (correct, other, "UNKNOWN", 3)):
+            base = manifest(in_base).replace(b"<application ", b'<application a:isSplitRequired="true" ')
+            split = manifest(in_split).replace(b"<manifest ", b'<manifest split="locale" ')
+            run.side_effect = [SimpleNamespace(stdout=xml) for xml in (base, split)]
+            status, out, err = self.run_cli(*self.draft(), "--require-app-id", "--split", str(extra),
+                                           "--current-version-code", "11")
+            self.assertEqual((status, err), (code, ""))
+            data = json.loads(out)
+            self.assertEqual(data["checks"][apk.APP_ID], {"status": expected})
+            self.assertEqual(data["checks"]["version_code_increase"]["status"], "MATCH")
+            self.assertNotIn("checks", data["splits"][0])
+            for value in ("12345678901234567", "PrivateOtherId", "@example"):
+                self.assertNotIn(value, out)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_invalid_profile_and_tool_errors_keep_data_local(self, run):
+        run.side_effect = subprocess.CalledProcessError(1, ["private_tool"], stderr=b"PrivateId")
+        draft = self.draft(appId="PrivateId")
+        for malformed in (False, True):
+            if malformed:
+                Path(draft[1]).write_text('{"schema":"pico-developer/v1","package":"PrivateId",'
+                                          '"package":"org.example.app"}', encoding="utf-8")
+            status, out, err = self.run_cli(*draft)
+            self.assertEqual((status, out), (2, ""))
+            self.assertNotIn("PrivateId", err)
+            self.assertNotIn("private_tool", err)
+            self.assertNotIn("@example", err)
+            self.assertNotIn(str(self.path.parent), err)
+        self.assertEqual(run.call_count, 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_release_basics_cover_all_native_templates_and_test_only(self, run):
+        plain = manifest().replace(b'a:debuggable="true"', b'a:debuggable="0x0"')
+        for package in ("org.example.lightgrove", "org.example.lightgrove.os62", "org.example.handsignal"):
+            run.return_value.stdout = plain.replace(b"org.example.app", package.encode())
+            code, out, _ = self.run_cli("--check-release-basics")
+            self.assertEqual(code, 1)
+            self.assertEqual(json.loads(out)["checks"]["sample_package"]["status"], "MISMATCH")
+        for flag, status in (("0", 0), ("true", 1), ("0xffffffff", 1), ("@bool/value", 3)):
+            run.return_value.stdout = plain.replace(b"<application ", f'<application a:testOnly="{flag}" '.encode())
+            self.assertEqual(self.run_cli("--check-release-basics")[0], status)
+            self.assertEqual(self.run_cli("--require-non-debuggable")[0], 0)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_explicit_splits(self, run):
+        member = self.path.with_name("feature.apk")
+        with zipfile.ZipFile(member, "w") as z:
+            z.writestr("AndroidManifest.xml", b"binary")
+            z.writestr("lib/arm64-v8a/libgame.so", b"bytes")
+        base = manifest().replace(b"<application ", b'<application a:isSplitRequired="true" ')
+        split = manifest(FLAG_ZERO).replace(b"<manifest ", b'<manifest split="demo" ').replace(
+            b"pico.spatial.sdk_version_string", b"other")
+
+        def invoke(*xml):
+            run.side_effect = [SimpleNamespace(stdout=out) for out in [base, *xml]]
+            return self.run_cli(*(["--split", str(member)] * len(xml)), "--fail-on-experimental",
+                                "--expect-abi", "arm64-v8a", "--expect-sdk", "6.3.4", "--pico-os", "6.3")
+
+        code, out, _ = invoke(split)
+        data = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertTrue(data["splits"][0]["experimental_flag_present"])
+        self.assertEqual(data["checks"]["native_lib_dirs"]["status"], "MATCH")
+        self.assertEqual(invoke(split.replace(apk.FLAG.encode(), b"other.key"))[0], 0)
+        self.assertEqual(invoke(split, split)[0], 2)
+        for wrong in (split.replace(b"org.example.app", b"other"), split.replace(b'"12"', b'"13"'),
+                      split.replace(b'<manifest ', b'<manifest configForSplit="missing" '), base):
+            self.assertEqual(invoke(wrong)[:2], (2, ""))
+
+    def test_missing_required_types_and_cycles(self):
+        base = apk.manifest_facts(manifest())
+        a = dict(base, split="a", uses_splits=["b"])
+        b = dict(base, split="b", uses_splits=["a"])
+        with self.assertRaisesRegex(ValueError, "Circular"):
+            apk.validate_set(base, [a, b])
+        base["required_split_types"] = "base__abi,base__density"
+        b.update(uses_splits=[], split_types="base__abi")
+        with self.assertRaisesRegex(ValueError, "missing split types"):
+            apk.validate_set(base, [a, b])
+        a.update(split_types="base__density")
+        apk.validate_set(base, [a, b])
+
+    def bundle_inputs(self, suffix):
+        self.path = self.path.with_suffix(suffix)
+        jar = self.path.with_name("bundletool file.jar")
+        jar.write_bytes(b"mock")
+        spec = self.path.with_name("device spec.json")
+        spec.write_text("{}")
+        with zipfile.ZipFile(self.path, "w") as z:
+            z.writestr("toc.pb" if suffix == ".apks" else "BundleConfig.pb", b"test")
+        return ["--bundletool", str(jar), "--device-spec", str(spec)]
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_bundle_selection_is_scoped_and_disposable(self, run):
+        temporary = []
+        actions = []
+
+        def fake(cmd, **kwargs):
+            if cmd[0] == "java":
+                task = cmd[4]
+                actions.append(task)
+                folder = Path(kwargs["cwd"])
+                temporary.append(folder)
+                self.assertEqual(kwargs["env"]["HOME"], str(folder))
+                self.assertIn("-Duser.home=" + str(folder), cmd)
+                if task == "build-apks":
+                    with zipfile.ZipFile(folder / "generated.apks", "w") as z:
+                        z.writestr("toc.pb", b"test")
+                else:
+                    self.assertEqual(task, "extract-apks")
+                    (folder / "selected").mkdir()
+                    for name in ("a-config.apk", "z-master.apk"):
+                        with zipfile.ZipFile(folder / "selected" / name, "w") as z:
+                            z.writestr("AndroidManifest.xml", b"xml")
+                            if name.startswith("a-"):
+                                z.writestr("lib/arm64-v8a/libtest.so", b"mock")
+            else:
+                xml = manifest()
+                if "a-config" in cmd[-1]:
+                    xml = xml.replace(b"<manifest ", b'<manifest split="config.arm" ').replace(
+                        b"pico.spatial.sdk_version_string", b"other")
+                return SimpleNamespace(stdout=xml)
+
+        run.side_effect = fake
+        for suffix in (".apks", ".aab"):
+            opts = self.bundle_inputs(suffix)
+            original = hashlib.sha256(self.path.read_bytes()).hexdigest()
+            code, out, err = self.run_cli(*opts, "--expect-abi", "arm64-v8a", "--expect-sha256", original,
+                                          "--expect-sdk", "6.3.4")
+            self.assertEqual((code, err), (0, ""))
+            data = json.loads(out)
+            self.assertEqual(data["source"]["generated_apks"], suffix == ".aab")
+            self.assertEqual(data["source"]["sha256"], original)
+            self.assertNotEqual(data["sha256"], original)
+            self.assertEqual(data["splits"][0]["split"], "config.arm")
+            self.assertNotIn("bundletool file.jar", out)
+            self.assertTrue(all(not p.exists() for p in temporary))
+        self.assertEqual(actions, ["extract-apks", "build-apks", "extract-apks"])
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_bundle_rejects_bad_inputs_without_invoking_tools(self, run):
+        opts = self.bundle_inputs(".aab")
+        for invalid in ([], opts + ["--check-signature"], opts + ["--expect-cert-sha256", "a" * 64],
+                        opts + ["--split", "test.apk"]):
+            with self.assertRaises(SystemExit):
+                self.run_cli(*invalid)
+        with zipfile.ZipFile(self.path, "a") as z:
+            z.writestr("../unsafe", b"mock")
+        self.assertEqual(self.run_cli(*opts)[:2], (2, ""))
+        run.assert_not_called()
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_bundletool_failure_is_redacted_and_cleaned(self, run):
+        opts = self.bundle_inputs(".apks")
+        run.side_effect = subprocess.CalledProcessError(3, "PRIVATE")
+        code, out, err = self.run_cli(*opts)
+        self.assertEqual((code, out), (2, ""))
+        self.assertNotIn("PRIVATE", err)
+        self.assertIn("extract-apks", err)
+        self.assertFalse(Path(run.call_args.kwargs["cwd"]).exists())
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_build_tools_checks_and_redaction(self, run):
+        def result(out, rc=0):
+            return SimpleNamespace(returncode=rc, stdout=out, stderr=b"")
+
+        cert = "b" * 64
+        signed = result(f"Signer #1 certificate DN: PRIVATE\nSigner #1 certificate SHA-256 digest: {cert}\n".encode())
+        run.side_effect = [result(manifest()), signed, result(b"Verification successful")]
+        code, out, _ = self.run_cli("--expect-cert-sha256", cert.upper(), "--check-alignment")
+        self.assertEqual(code, 0)
+        self.assertNotIn("PRIVATE", out)
+        self.assertEqual(run.call_args.args[0][1:-1], ["-c", "-P", "16", "-v", "4"])
+        run.side_effect = [result(manifest()), signed]
+        self.assertEqual(self.run_cli("--expect-cert-sha256", "c" * 64)[0], 1)
+        run.side_effect = [result(manifest()), result(b"DOES NOT VERIFY", 1)]
+        self.assertEqual(self.run_cli("--check-signature")[0], 1)
+        run.side_effect = [result(manifest()), result(b"Verification FAILED", 1)]
+        self.assertEqual(self.run_cli("--check-alignment")[0], 1)
+        run.side_effect = [result(manifest()), result(b"incompatible JDK", 1)]
+        self.assertEqual(self.run_cli("--check-signature")[0], 2)
+        run.side_effect = [result(manifest())]
+        code, out, _ = self.run_cli("--require-launcher", "--require-non-debuggable", "--expect-abi", "arm64-v8a")
+        checks = json.loads(out)["checks"]
+        self.assertEqual(code, 1)
+        self.assertEqual(checks["debuggable"]["status"], "MISMATCH")
+        self.assertEqual(checks["native_lib_dirs"]["status"], "UNKNOWN")

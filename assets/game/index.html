@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#178da6">
+  <title>Tidekeeper · 潮汐灯塔</title>
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="spark" viewBox="0 0 24 24">
+      <path d="M12 1 15 9 22 12 15 15 12 23 9 15 2 12 9 9Z"/>
+    </symbol>
+    <symbol id="sound" viewBox="0 0 24 24">
+      <path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 5q7 7 0 14"/>
+    </symbol>
+    <symbol id="mute" viewBox="0 0 24 24">
+      <path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6"/>
+    </symbol>
+    <symbol id="pause" viewBox="0 0 24 24">
+      <path d="M8 5v14M16 5v14" stroke-width="4.5"/>
+    </symbol>
+    <symbol id="headset" viewBox="0 0 24 24">
+      <path d="M5 6h14a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2h-4l-4-4-4 4H4a2 2 0 0 1-2-2V9a3 3 0 0 1 3-3Z"/>
+      <path d="M7 11h1m8 0h1"/>
+    </symbol>
+  </svg>
+  <main>
+    <canvas id="world" tabindex="0" aria-describedby="help"></canvas>
+    <header>
+      <h1>
+        <svg class="logo" viewBox="0 0 44 44" aria-hidden="true">
+          <path d="M16 13h12L22 6zM18 15h8v4h-8zM14 20h16v2H14zM17 23h10l2 10-9-2-5 1z" fill="currentColor"/>
+          <path d="m7 12 6 3m18 0 6-3M7 20l5-1m20 0 5 1M5 37q7-5 17-1t17-1" fill="none"/>
+        </svg>
+        <span id="title">Tidekeeper</span>
+      </h1>
+      <div class="score">
+        <div id="lights" aria-hidden="true"></div>
+        <output id="score" aria-live="polite">0 / 6</output>
+      </div>
+      <div class="actions">
+        <button id="audio" aria-label="Enable audio"><svg><use href="#mute"/></svg></button>
+        <button id="hold" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+      </div>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <div id="finish" hidden>
+      <h2 id="won">The beacon is lit!</h2>
+      <button class="primary" id="again">Play again</button>
+    </div>
+    <footer>
+      <div id="help"></div>
+      <div id="mission"></div>
+      <button id="vr" hidden><svg><use href="#headset"/></svg><span>Enter VR</span></button>
+    </footer>
+    <dialog id="menu" aria-labelledby="menu-title">
+      <div>
+        <svg class="sun"><use href="#spark"/></svg>
+        <h2 id="menu-title">On a break</h2>
+        <p id="how"></p>
+        <button class="primary" id="resume">Resume</button>
+        <button id="restart">Start over</button>
+      </div>
+    </dialog>
+  </main>
+  <noscript>Enable JavaScript for the 3D game.</noscript>
+  <script src="logic.js"></script>
+  <script src="coast.js"></script>
+  <script src="render.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

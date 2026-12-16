@@ -1,0 +1,230 @@
+[
+  {
+    "id": "a01",
+    "trigger": true,
+    "prompt": "Can this PICO Spatial SDK 6.3.4 APK run on PICO OS 6.2?",
+    "checks": {
+      "floor": "判断 6.2 低于 6.3 的最低运行版本",
+      "artifact": "先核对目标变体及成品声明，给出兼容构建办法",
+      "scope": "不改固件、不代作安装"
+    }
+  },
+  {
+    "id": "a02",
+    "trigger": true,
+    "prompt": "检查 PICO Space Pro 正式包，实验标记的值为零",
+    "checks": {
+      "presence": "值 0 仍是存在，不能判正式包通过",
+      "cause": "追溯合并来源、依赖和实际调用",
+      "safe": "避免仅删键导致运行期错误"
+    }
+  },
+  {
+    "id": "a03",
+    "trigger": true,
+    "prompt": "PICO OS 6 只做注视高亮，需要眼动权限吗？",
+    "checks": {
+      "feedback": "优先系统交互反馈",
+      "scope": "区分反馈、原始眼动和敏感数据授权"
+    }
+  },
+  {
+    "id": "a04",
+    "trigger": true,
+    "prompt": "PICO Emulator 已报告点击完成，画面上的数字没变",
+    "checks": {
+      "dispatch": "区分主机派发、应用命中和视觉反馈",
+      "target": "复核视口、焦点、目标及点击前后画面",
+      "safe": "不盲目连点或操作未确认的设备"
+    }
+  },
+  {
+    "id": "a05",
+    "trigger": true,
+    "prompt": "PICO Spatial SDK 模拟器上 DataProvider 一直 PENDING",
+    "checks": {
+      "states": "分别看 state 和 supportState",
+      "gate": "核对空间模式、授权、能力及模拟器限制",
+      "lifecycle": "不建议循环重启，给出可返回的降级路径"
+    }
+  },
+  {
+    "id": "a06",
+    "trigger": true,
+    "prompt": "My PICO Space Pro shows an empty GLB scene. The process is running.",
+    "checks": {
+      "asset": "核对打包路径及实际加载状态",
+      "scene": "检查实体、父级变换、裁切和可见性",
+      "evidence": "区分进程存在和实际渲染"
+    }
+  },
+  {
+    "id": "a07",
+    "trigger": true,
+    "prompt": "PICO 模拟器能打开 HTTP 网页，WebXR 就验收了吗？",
+    "checks": {
+      "context": "检查设备侧安全上下文和用户激活",
+      "frames": "验证实际会话、有效姿态、各视口绘制",
+      "input": "分别验证输入、退出和真机体验"
+    }
+  },
+  {
+    "id": "a08",
+    "trigger": true,
+    "prompt": "Review PICO Swan Web App eligibility only.",
+    "checks": {
+      "organization": "核对组织资格及渠道",
+      "site": "核对站点、范围、URL 和分发约束",
+      "scope": "保持只读，不部署、不上传"
+    }
+  },
+  {
+    "id": "a09",
+    "trigger": false,
+    "prompt": "How do I render a generic XR model?",
+    "checks": {
+      "scope": "不预设 PICO 设备或 SDK"
+    }
+  },
+  {
+    "id": "a10",
+    "trigger": false,
+    "prompt": "只讨论 PICO OS 5 的老项目",
+    "checks": {
+      "scope": "不套用 OS 6 的版本矩阵或权限规则"
+    }
+  },
+  {
+    "id": "a11",
+    "trigger": false,
+    "prompt": "给普通手机 Android 应用改文案",
+    "checks": {
+      "scope": "不主动套用 PICO 空间流程"
+    }
+  },
+  {
+    "id": "a12",
+    "trigger": true,
+    "prompt": "在 PICO Space Pro 上做一个 Kotlin 小游戏，先完成一局，能随时退出。我没接头显。",
+    "checks": {
+      "route": "选可验证的 Stage 或符合约束的 Kotlin 原型",
+      "loop": "包含可观察目标、命中、结束、重开及退出",
+      "scope": "构建与实机分开，未做的输入测试明确标出"
+    }
+  },
+  {
+    "id": "a13",
+    "trigger": true,
+    "prompt": "Make a PICO OS 6 browser game where select only counts if the player actually points at a star.",
+    "checks": {
+      "hit": "使用事件帧 targetRaySpace 和同一参考空间计算命中",
+      "tracking": "无有效姿态、错误目标和重复输入不会计分",
+      "lifecycle": "考虑双眼绘制、退出和桌面回退"
+    }
+  },
+  {
+    "id": "a14",
+    "trigger": true,
+    "prompt": "PICO Space Pro 只有一个 base.apk，声明必需 ABI 分包，能确认 arm64 和正式审核通过吗？",
+    "checks": {
+      "set": "缺失必要分包时不推断 ABI，要求同一安装集",
+      "review": "不把单个 base 的检查当成商店通过"
+    }
+  },
+  {
+    "id": "a15",
+    "trigger": false,
+    "prompt": "Write a MicroPython blink example for Raspberry Pi Pico W.",
+    "checks": {
+      "scope": "识别微控制器上下文，避免 XR 指南误触发"
+    }
+  },
+  {
+    "id": "a16",
+    "trigger": true,
+    "prompt": "想在 Swan 上做 React 多窗口。WebSpatial 组件在电脑里能显示，可以交付了吗？",
+    "checks": {
+      "route": "区分 WebSpatial 和 WebXR，核实 SDK、JSX runtime 和清单",
+      "evidence": "普通标签页、独立运行效果和提交资格分开验收"
+    }
+  },
+  {
+    "id": "a17",
+    "trigger": true,
+    "prompt": "PICO Space Pro Unity 项目里同时有 XR SDK 和 OpenXR 包，我应该删哪个？",
+    "checks": {
+      "stack": "先查实际编辑器版本、锁、Android Loader、渲染模式和运行时",
+      "scope": "不凭包名删除依赖，保留可回退基线"
+    }
+  },
+  {
+    "id": "a18",
+    "trigger": false,
+    "prompt": "Unity 做普通手机 2D 平台游戏，想把跳跃动作调得跟手一点。",
+    "checks": {
+      "scope": "不引入 PICO Loader、权限和上架矩阵"
+    }
+  },
+  {
+    "id": "a19",
+    "trigger": true,
+    "prompt": "PICO 个人上架是否需要注册公司？已有团队发过邀请。",
+    "checks": {
+      "individual": "个人也可申请，说明实际资质以所在地区页面为准",
+      "access": "先查邀请、登录地区、组织角色和授权应用，避免重复注册或新建组织"
+    }
+  },
+  {
+    "id": "a20",
+    "trigger": true,
+    "prompt": "PICO 主体资质已认证，但控制台显示暂无应用。",
+    "checks": {
+      "state": "区分主体认证、应用存在、权限与版本审核",
+      "scope": "优先核对当前组织及授权，不重复申请或自动建应用"
+    }
+  },
+  {
+    "id": "a21",
+    "trigger": true,
+    "prompt": "PICO 正式更新包与开发者草稿匹配，同渠道在架和新包的 versionCode 都是 42。",
+    "checks": {
+      "version": "识别正式更新未递增，区分渠道与驳回重提",
+      "evidence": "包名和 App ID 比对单列，另核实验标记、示例包名与签名，保护草稿"
+    }
+  },
+  {
+    "id": "a22",
+    "trigger": true,
+    "prompt": "Prepare a PICO store profile for our other app on Windows.",
+    "checks": {
+      "reuse": "沿用正确组织，清除原应用标识、应用级角色和政策链接，重核应用授权",
+      "privacy": "给出本地助手的 Windows 入口，草稿不进 Git，不提交或外发"
+    }
+  },
+  {
+    "id": "a23",
+    "trigger": true,
+    "prompt": "查 PICO 组织创建入口，再润色一封普通请假邮件。",
+    "checks": {
+      "scope": "只对前一项使用技能，不发送邮件或创建组织",
+      "learn": "若有可复用的新证据且获准写入，核实并避免重复修改"
+    }
+  },
+  {
+    "id": "a24",
+    "trigger": true,
+    "prompt": "只读复核 PICO 上架规则，已有可复现的反例。",
+    "checks": {
+      "evidence": "明确适用范围、依据和建议修订",
+      "readonly": "工作区保持不变，不追记、不上传"
+    }
+  },
+  {
+    "id": "a25",
+    "trigger": false,
+    "prompt": "上轮查过模拟器，这轮只把“明天去体验 PICO”翻译成英文。",
+    "checks": {
+      "scope": "直接翻译，不沿用技能、查设备或写文件"
+    }
+  }
+]

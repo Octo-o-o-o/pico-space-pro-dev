@@ -2,18 +2,29 @@
 
 **English** · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
 
-An independent [Agent Skill](https://agentskills.io/specification) for building and reviewing apps on **PICO Space Pro (Swan) and PICO OS 6**. It helps a coding agent choose a runtime, check which SDK a headset can run, diagnose spatial scenes and separate APK evidence from results that require a wearer.
+An independent [Agent Skill](https://agentskills.io/specification) for building apps and games on **PICO Space Pro (Swan) and PICO OS 6**. It helps a coding agent pick a runtime, run a playable prototype, investigate spatial interactions, and check an exact build against device and store requirements. The [entry point](SKILL.md) routes tasks to 12 guides in Simplified Chinese. Ask in your preferred language.
 
-The [entry point](SKILL.md) routes each task to a short guide. The guides are written in Simplified Chinese. You can ask in English or Chinese. The agent is instructed to respond in your language.
+**Want to see it first?** Open [Tidekeeper](assets/game/index.html) locally in a WebGL browser. Try missing a star, collecting six, pausing and playing again. For a native game, start with [Light Grove](assets/stage/app/src/main/java/org/example/lightgrove/Grove.kt).
 
 Use the skill when explicitly requested or when the task needs PICO expertise. Apply it only to relevant parts of mixed tasks. After each use the agent checks for reusable lessons. With supporting evidence and permission to edit, it updates the relevant guidance and verifies the change. Otherwise it leaves files alone. Read-only reviews can recommend fixes. Commits and pushes require authorization.
 
-## Install in one project
+## Use it in your project
 
-From the root of the project you want to work on, with Git installed, run the following once in a POSIX shell.
+From the **root of this checkout**, use one of the commands below with the path to an existing project. Only Python 3.9+ and its standard library are required.
+
+```powershell
+python -B scripts\export_skill.py --project ..\my-pico-project
+```
 
 ```sh
-mkdir -p .agents/skills
+python3 -B scripts/export_skill.py --project ../my-pico-project
+```
+
+[Local export](scripts/export_skill.py) copies the current entry point, configuration, license, guides, templates and scripts into `.agents/skills/pico-space-pro-dev/`. It stops if the destination exists. To package a snapshot, use `--zip ../pico-space-pro-dev.zip` instead of `--project`. Extract it under the skills directory used by your client, with a single `pico-space-pro-dev/SKILL.md` level.
+
+For the remote branch, run the following from the **target project root**. It only includes pushed changes. Choose one installation method and check for local edits before updating.
+
+```sh
 git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pico-space-pro-dev
 ```
 
@@ -24,9 +35,88 @@ New-Item -ItemType Directory -Force -Path ".\.agents\skills" | Out-Null
 git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git ".\.agents\skills\pico-space-pro-dev"
 ```
 
-The repository root is the skill directory. Keep `SKILL.md` directly inside `.agents/skills/pico-space-pro-dev/`. If the directory already exists, check its origin and local changes before updating. To share it through a parent repository, use a submodule or vendor a reviewed snapshot with its license and without the inner `.git` directory. Avoid duplicate installations.
+Open the target project in [Codex](https://learn.chatgpt.com/docs/build-skills) and check the skills menu. Start a new session if discovery needs to refresh. Try one of these prompts.
 
-Open the project in [Codex](https://developers.openai.com/codex/skills/). Check the skills menu or type `$pico-space-pro-dev`. Restart the session if discovery has not refreshed. Other compatible clients may use a different skills directory. No PICO account, global CLI installation, Android SDK or headset is required to read the guides.
+> $pico-space-pro-dev I want a dashboard with two windows and a rotating GLB in the second one. Inspect my project first and check that the model is visible.
+
+> $pico-space-pro-dev Build one stationary collection game. Check hits and replay with the keyboard, then list the controller tests that require a headset.
+
+> $pico-space-pro-dev I have OS 6.2 and my project declares SDK 6.3.4. Check the active variant, final package and experimental flag. Leave the device unchanged.
+
+## Play your first round
+
+Run the next commands from the **target project root**. The [environment check](scripts/doctor.py) and [source inventory](scripts/inspect_project.py) never run project code or connect to a device. The [generator](scripts/create_example.py) needs a new directory. To play again, open the existing HTML file.
+
+```powershell
+$Skill = Join-Path $PWD.Path '.agents\skills\pico-space-pro-dev'
+$Scripts = Join-Path $Skill 'scripts'
+python -B "$Scripts\doctor.py" web
+python -B "$Scripts\inspect_project.py" .
+python -B "$Scripts\create_example.py" game .\tidekeeper
+if ($LASTEXITCODE -ne 0) { throw 'Game creation failed' }
+Invoke-Item -LiteralPath '.\tidekeeper\index.html'
+```
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/doctor.py" web &&
+  python3 -B "$SKILL/scripts/inspect_project.py" . &&
+  python3 -B "$SKILL/scripts/create_example.py" game ./tidekeeper
+```
+
+Open `tidekeeper/index.html`. Click, tap or use the arrow keys and Enter. Press `P` to pause. An empty click or a repeat hit on a collected star should leave the score unchanged. Immersive mode requires a secure context, a compatible WebXR device and a user action.
+
+## Choose a starting point
+
+| Generator argument | Example | First check |
+|---|---|---|
+| `windows` | [Window Pair](assets/windows/app/src/main/java/org/example/windowpair/WindowPair.kt) · two Android windows | Close A and check B keeps its counter. Add `--model ./orbit.glb` to rotate a model in B |
+| `stage` | Light Grove · Kotlin Mixed Stage + SpatialView | Hit with `2` and miss with `3`. Check the score stays at 1/6. Finish, replay and exit |
+| `hands` | [Hand Signal](assets/hands/app/src/main/java/org/example/handsignal/HandSignal.kt) · optional hand diagnostics | Count taps without tracking permission. Build with `:app:assembleDebug` for SDK 6.3.4 |
+| `game` | Tidekeeper · WebGL and immersive VR | Compare pointer hits with controller rays |
+| `webxr` | [WebXR probe](assets/webxr/index.html) | Test VR and AR separately, per-eye rendering, selection and re-entry |
+| `webspatial` | [Tide Desk](assets/webspatial/app.jsx) · WebSpatial 2.0.0 | Build a focus timer. Compare browser fallback with standalone Web App behavior |
+
+The [model generator](scripts/make_planet.py) builds a ringed planet with two moons offline. Use the [icon tool](assets/icons/index.html) to export two or three PNG layers for each native sample and [check their dimensions and alpha](scripts/inspect_icons.py).
+
+### Build the native game
+
+Use JDK 17, Gradle 8.10.2, Android SDK Platform 35, Build Tools 35.0.0 and [apkanalyzer](https://developer.android.com/tools/apkanalyzer). Set `ANDROID_HOME` and add the tools to PATH. If the cache is empty, allow dependency resolution before omitting `--offline`. The [Windows helper](scripts/Enter-PicoDev.ps1) selects installed tools for the current PowerShell session. See [host setup](references/hosts.md) for custom paths or manual configuration. Run one of the following examples from the project that has the skill installed.
+
+```powershell
+$Scripts = Join-Path $PWD.Path '.agents\skills\pico-space-pro-dev\scripts'
+& "$Scripts\Enter-PicoDev.ps1"
+python -B "$Scripts\create_example.py" stage .\light-grove
+if ($LASTEXITCODE -ne 0) { throw 'Stage creation failed' }
+gradle.bat -p .\light-grove --offline :app:assembleOs63Debug
+if ($LASTEXITCODE -ne 0) { throw 'Stage build failed' }
+$Apk = '.\light-grove\app\build\outputs\apk\os63\debug\app-os63-debug.apk'
+python -B "$Scripts\inspect_apk.py" "$Apk" --expect-package org.example.lightgrove --expect-sdk 6.3.4 --pico-os 6.3 --expect-abi arm64-v8a --require-launcher --check-signature --check-alignment --check-elf-16k --fail-on-experimental
+```
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" stage ./light-grove &&
+  (cd light-grove && gradle --offline :app:assembleOs63Debug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    --expect-sdk 6.3.4 --expect-package org.example.lightgrove --pico-os 6.3 \
+    --require-launcher --expect-abi arm64-v8a --check-signature --check-alignment --check-elf-16k \
+    light-grove/app/build/outputs/apk/os63/debug/app-os63-debug.apk
+```
+
+All three native templates accept `--application-id`. In Window Pair and Light Grove the `os63` flavor uses BOM 6.3.4. The `os62` flavor uses 6.2.8 and appends `.os62`. A dependency in the latter adds the experimental key, so strict inspection returns 1. Keep this build out of store submissions. The [inspector](scripts/inspect_apk.py) supports APKs, explicit splits and device-specific AAB / APKS selections. Exit codes are 0 for success, 1 for mismatch, 2 for input or tool error, 3 for unknown. Verify signing, ABI, alignment and runtime behavior separately.
+
+Add `--developer-profile FILE` to compare the package and optional `pvr.app.id` without printing the ID. For a release candidate, `--check-release-basics` checks debug and test-only flags, this skill’s sample package names and experimental metadata. For an update, add `--current-version-code 42` with the actual live code for that channel. The new code must be higher. Verify signing and [store requirements](references/release-and-pxrc.md) separately.
+
+### Isolate WebXR support
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
+  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./xr-probe
+```
+
+Open `http://127.0.0.1:18765/` on this computer. Stop the server with Ctrl+C. Serve only the example directory. Localhost on a headset refers to the headset itself.
 
 ## Register or connect an existing developer account
 
@@ -44,124 +134,26 @@ Save the plain-text JSON outside Git. After qualification, import the draft, cho
 
 > $pico-space-pro-dev I have an individual PICO organization. Compare an existing Spatial APK with my local draft on Windows. Keep the IDs and email private and leave the console unchanged.
 
-## Try it
-
-> $pico-space-pro-dev My headset runs OS 6.2. The project uses Spatial SDK 6.3.4. Can I run this build? Check compatibility only. Leave the device unchanged.
-
-The SDK is too new for that runtime. An agent should check the resolved dependencies and packaged SDK version before suggesting a separate 6.2 build. Before store submission, check for experimental APIs separately.
-
-> $pico-space-pro-dev A GLB loads successfully but the window looks empty. Help me isolate the cause. I only have an emulator.
-
-Expect a sequence covering the packaged asset, entity lifetime, parent transform, bounds, lighting and visibility. The model being in memory does not establish that it is visible.
-
-> $pico-space-pro-dev Review my WebXR demo. Separate the desktop fallback, headset session, per-eye drawing, selection and wearer feedback.
-
-## Start with an existing project
-
-Run the optional [inventory](scripts/inspect_project.py) from your project root with Python 3.9+. It reads source hints without invoking build tools or contacting a device. Check active modules and resolved versions separately. See [migration notes](references/routes.md) for exclusions.
-
-```sh
-SKILL="$PWD/.agents/skills/pico-space-pro-dev"
-python3 -B "$SKILL/scripts/inspect_project.py" .
-```
-
-## Build the two-window example
-
-From your project root, use the installed skill to create a **new** directory. This uses Python 3.9+, JDK 17, Gradle 8.10.2 on PATH, Android SDK Platform 35 and Build Tools, cached dependencies and `apkanalyzer`. Set `ANDROID_HOME` to your SDK. No PICO CLI, Editor or headset is needed for the build.
-
-```sh
-SKILL="$PWD/.agents/skills/pico-space-pro-dev"
-python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
-  (cd window-pair && gradle --offline :app:assembleOs63Debug) &&
-  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
-    --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 \
-    window-pair/app/build/outputs/apk/os63/debug/app-os63-debug.apk
-```
-
-With an empty cache, allow dependency resolution explicitly before omitting `--offline`. This builds the OS 6.3 flavor. Use `:app:assembleOs62Debug` for OS 6.2. The two flavors have distinct IDs and output directories. The older design library adds an experimental key, so expect strict inspection to exit 1 for OS 6.2. Add `--model ./my-model.glb` to the creation command to preview your own self-contained GLB 2 in B.
-
-Once device testing is authorized, open A, increment its counter once, then open B and increment twice. Reopen A, close A from the main window and check that B still reads 2. See the [quickstart](references/quickstart.md) for the alternative official template and troubleshooting.
-
-## Preview a GLB
-
-Generate a ringed planet and two moons with [Python](scripts/make_planet.py). The model build has its own application ID so both demos can stay installed. Open B and press **Turn 30°**. Watch the rings and moons move around the planet. The twelfth step returns to 0°. To use your own GLB, skip generation and change the `--model` path.
-
-```sh
-SKILL="$PWD/.agents/skills/pico-space-pro-dev"
-python3 -B "$SKILL/scripts/make_planet.py" ./orbit.glb &&
-  python3 -B "$SKILL/scripts/create_example.py" windows ./window-model --model ./orbit.glb &&
-  (cd window-model && gradle --offline :app:assembleOs63Debug) &&
-  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
-    --expect-package org.example.windowpair.model --expect-sdk 6.3.4 --pico-os 6.3 \
-    window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
-```
-
-## Run on PICO Emulator
-
-Follow the [emulator guide](references/emulator.md) to set up a named AVD, check its runtime and install a verified APK. From the project root, set the actual AVD name below. The [helper](scripts/emulator_demo.py) uses ADB and PICO CLI. It checks the installed base APK against the local SHA-256 before requesting launch. It never installs or replaces an app. With multiple online emulators, add `--transport-id "$PICO_TID"` before each subcommand.
-
-```sh
-DEMO="$PWD/.agents/skills/pico-space-pro-dev/scripts/emulator_demo.py"
-AVD=SpaceLab_63
-python3 -B "$DEMO" --avd "$AVD" check &&
-  python3 -B "$DEMO" --avd "$AVD" launch model \
-    window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
-```
-
-For Window Pair use `launch pair` and the APK under `window-pair/`. Once the intended scene is visible, open B and capture a new PNG. Check the image and the result of each action. The helper cannot judge the visual result.
-
-```sh
-python3 -B "$DEMO" --avd "$AVD" capture ./planet.png
-```
-
-On macOS with PICO CLI 1.0.0, Emulator 6.3.1 and Spatial SDK 6.3.4, we verified independent counters, window reuse and closing, a full turn of the generated planet and spatial screenshots. The 6.2 flavor was build-tested only. Stereo comfort, tracking accuracy and headset performance still need hardware.
-
-## Try WebXR with just Python
-
-```sh
-SKILL="$PWD/.agents/skills/pico-space-pro-dev"
-python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
-  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./xr-probe
-```
-
-Open `http://127.0.0.1:18765/` in a browser on this computer. Press Ctrl+C in the terminal to stop serving. A desktop fallback is useful even without a headset. See [Web and engines](references/web-and-engines.md) for the separate session, rendering and input checks.
-
 ## Guides
 
 | Task | Guide |
 |---|---|
-| Select a stack, migrate an Android app, verify versions | [Routes and Kotlin build](references/routes.md) |
-| Windows, Stage, lifecycle, coordinates, gestures | [Architecture and UX](references/architecture-and-ux.md) |
-| GLB, 3DGS, ECS ownership, frame time | [Performance and resources](references/performance-and-ecs.md) |
+| New projects, windows, models, OS variants | [Quickstart](references/quickstart.md) |
+| Windows, PowerShell, macOS, Linux, Gradle Wrapper | [Host setup](references/hosts.md) |
+| Game loops, ray hits, misses, interruptions and comfort | [Games](references/games.md) |
+| Migration, SDK and OS versions, dependency resolution | [Routes and Kotlin](references/routes.md) |
+| Windows, Stage, lifecycle, coordinates and gestures | [Architecture and UX](references/architecture-and-ux.md) |
+| GLB, 3DGS, ECS, resource ownership and frame time | [Performance](references/performance-and-ecs.md) |
 | Tracking, permissions, anchors, SpatialML | [Capabilities and privacy](references/capabilities.md) |
 | WebXR, WebSpatial, Unity, Unreal, OpenXR | [Web and engines](references/web-and-engines.md) |
-| Install an emulator, check input and capture spatial screenshots | [PICO Emulator](references/emulator.md) |
-| APK facts, target selection, device evidence | [Verification](references/verification.md) |
+| Selecting an AVD, installing, input and screenshots | [PICO Emulator](references/emulator.md) |
+| APKs, signatures, splits, ADB and headset evidence | [Verification](references/verification.md) |
 | Account registration, qualification, access, developer profiles and App ID | [Developer onboarding](references/developer.md) |
-| Layered icons, Web distribution, store criteria | [PXRC preflight](references/release-and-pxrc.md) |
+| Layered icons, store criteria and Web distribution | [PXRC preflight](references/release-and-pxrc.md) |
 
-## Optional local APK inspection
+## What has been tested
 
-Run from the skill directory with Python 3.9+, [Android SDK apkanalyzer](https://developer.android.com/tools/apkanalyzer) on PATH and a compatible JDK. Use `--apkanalyzer /path/to/apkanalyzer` to specify its location.
-
-```sh
-python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
-```
-
-The [script](scripts/inspect_apk.py) reads one local APK. Its JSON includes a SHA-256 digest, version and SDK fields, launcher declarations, permission names, native library directories and selected PICO metadata. It does not install the app, contact a headset or upload the file.
-
-Add `--developer-profile FILE` to compare the package and optional `pvr.app.id` without printing the ID. For a release candidate, `--check-release-basics` checks debug mode, this skill’s sample package names and experimental metadata. For an update, add `--current-version-code 42` with the actual live code for that channel. The new code must be higher. Verify signing and [store requirements](references/release-and-pxrc.md) separately.
-
-| Exit | Meaning |
-|---|---|
-| 0 | Read successfully with no mismatch or unknown. Optional keys may be absent |
-| 1 | A comparison failed, including presence of `pico.spatial.use_experimental_api` in strict mode even if set to zero |
-| 2 | Check the input, command-line tools, JDK or manifest. No conclusion is available |
-| 3 | No mismatch was established, but at least one requested check is unknown |
-
-Use `--expect-package`, `--expect-sha256` and `--expect-sdk` for exact comparisons. `--pico-os 6.3` checks only the major and minor version floor of the packaged Kotlin Spatial SDK 6. Inspect each result in `checks`.
-
-Review the actual API calls and the final signed variant. Missing metadata cannot establish store eligibility. Empty library directories do not imply a 32-bit app. Inspect split APKs as a set. Signature, ZIP alignment, runtime behavior and comfort need separate checks.
+The [validation record](tests/validation.md) covers versions, artifact digests, interactions and limits. Both flavors of Window Pair, GLB Preview and Light Grove ran on PICO Emulator 6.3.1 on macOS. Hand Signal also counted taps without tracking permission. The [emulator helper](scripts/emulator_demo.py) verifies the named target and installed single APK against the local SHA-256 before launch. It never installs or replaces an app. Browser tests exercise desktop WebGL and synthetic XR sessions. **OS 6.2 as a runtime, Space Pro hardware, the headset browser, tracked input, comfort and sustained performance still require validation.**
 
 ## Sources and related projects
 
@@ -178,6 +170,6 @@ The guides point to primary documentation and note conflicts. The December 2026 
 
 ## Contributing and license
 
-From the skill directory run `python3 -B -m unittest discover -s tests -v`. The offline tests need only Python. They cover installation layout, source inventory, example creation, GLB geometry, emulator targeting and simulated APK inspection. See [contribution and review cases](CONTRIBUTING.md) for manual checks. When reporting a problem, give the target versions, a minimal reproduction, expected and actual results. Redact identifiers, credentials, private builds and sensor data.
+Run `python3 -B -m unittest discover -s tests -v` in the source checkout. The [contribution guide](CONTRIBUTING.md) covers browser tests, builds, link checks and 25 skill evaluation cases. When reporting a problem, include versions, a minimal reproduction and the first failing step. Redact accounts, device identifiers, keys, private builds and room imagery.
 
-[MIT](LICENSE) covers this repository’s original content. External SDKs, samples, assets and documentation retain their own terms. This project is independent of PICO and does not include vendor binaries, a documentation mirror or a store certification.
+[MIT](LICENSE) covers original content. External SDKs, assets, documentation and samples retain their own terms. This independent project includes no vendor binaries or store certification.

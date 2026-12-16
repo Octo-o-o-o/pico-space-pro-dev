@@ -160,7 +160,8 @@ async function check(browser) {
   for (const k of ['organization','description','developerId','appName','appType','package','appId',
                    'developer','publisher','email','website','privacy','agreement','terms']) assert.equal(switched[k],'');
   for (const pkg of ['com.test.orbit','com.unitysample.demo','org.example.Orbit','org.example.windowpair',
-                     'org.example.windowpair.model','org.example.windowpair.os62','org.example.windowpair.model.os62']) {
+                     'org.example.windowpair.model','org.example.windowpair.os62','org.example.windowpair.model.os62',
+                     'org.example.lightgrove','org.example.lightgrove.os62','org.example.handsignal']) {
     await load({...data,package:pkg});
     await step(3);
     assert.equal(await el('count').innerText(),'6 / 7');

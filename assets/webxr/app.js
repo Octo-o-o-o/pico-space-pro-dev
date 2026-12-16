@@ -5,10 +5,11 @@ const modes = ['vr', 'ar'];
 const available = {};
 let busy = false;
 let active = null;
+let graphics;
 
 function controls() {
-  for (const mode of modes) el(mode).disabled = busy || !available[mode];
-  el('end').disabled = !active;
+  for (const mode of modes) el(mode).disabled = busy || !!active || !available[mode];
+  el('end').disabled = !active || active.ending;
 }
 
 async function probe() {
@@ -72,19 +73,28 @@ function renderer(gl) {
   };
 }
 
-async function finish() {
-  if (!active) return;
-  try { await active.end(); }
-  catch (error) { statusText('Use system exit. ' + error.name); }
+// XR layers belong to a session. The canvas, program and buffers can outlive it.
+async function getGraphics() {
+  if (graphics && !graphics.gl.isContextLost()) return graphics;
+  const gl = document.createElement('canvas').getContext('webgl', {alpha: true, xrCompatible: true});
+  if (!gl) throw Error('No WebGL context');
+  try {
+    if (gl.makeXRCompatible) await gl.makeXRCompatible();
+    return graphics = {gl, draw: renderer(gl)};
+  } catch (error) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    throw error;
+  }
 }
 
 async function enter(mode) {
-  if (busy || !available[mode]) return;
+  if (busy || active || !available[mode]) return;
   busy = true;
   controls();
   statusText('Requesting ' + mode.toUpperCase() + '…');
-  let session, failure;
+  let session, failure, timer;
   let frames = 0, views = 0, selects = 0;
+  const run = {ending: false, finish};
   function report() {
     el('frames').textContent = frames;
     el('views').textContent = views;
@@ -92,40 +102,60 @@ async function enter(mode) {
   }
   report();
   function reset() {
-    if (active !== session) return;
+    if (active !== run) return;
+    clearTimeout(timer);
+    session.removeEventListener('select', select);
+    session.removeEventListener('end', reset);
     report();
     active = null;
-    busy = false;
     controls();
     statusText(failure || 'Session ended.');
   }
+  function select() {
+    if (active === run && !run.ending) { selects++; report(); }
+  }
+  function unconfirmed(reason) {
+    if (active !== run) return;
+    failure = (failure ? failure + ' ' : '') + 'Exit unconfirmed (' + reason + '). Use system exit before retrying.';
+    reset();
+  }
+  async function finish() {
+    if (active !== run || run.ending) return;
+    run.ending = true;
+    controls();
+    // Do not depend on an end event to recover the page after a broken session.
+    timer = setTimeout(() => unconfirmed('timeout'), 4000);
+    try {
+      await session.end();
+      reset();
+    } catch (error) { unconfirmed(error.name); }
+  }
   function fail(step, error) {
-    if (active !== session) return;
+    if (active !== run || run.ending) return;
     failure = step + ' failed (' + error.name + ').';
     statusText(failure);
     void finish();
   }
   let step = 'Session request';
   try {
-    // Keep the request in the click handler. No awaited support probes here.
-    active = session = await navigator.xr.requestSession('immersive-' + mode);
+    // Keep this call in the user gesture. Never probe asynchronously before requesting.
+    session = await navigator.xr.requestSession('immersive-' + mode);
+    busy = false;
+    active = run;
     session.addEventListener('end', reset, {once: true});
-    session.addEventListener('select', () => { if (active === session) { selects++; report(); } });
+    session.addEventListener('select', select);
     controls();
     step = 'WebGL setup';
-    const gl = document.createElement('canvas').getContext('webgl', {alpha: true, xrCompatible: true});
-    if (!gl) throw Error('No WebGL context');
-    if (gl.makeXRCompatible) await gl.makeXRCompatible();
-    if (active !== session) return;
+    const {gl, draw} = await getGraphics();
+    if (active !== run || run.ending) return;
     gl.clearColor(0, 0, 0, mode === 'ar' ? 0 : 1);
-    const draw = renderer(gl);
     const layer = new XRWebGLLayer(session, gl);
     session.updateRenderState({baseLayer: layer});
     step = 'Local reference space';
     const space = await session.requestReferenceSpace('local');
-    if (active !== session) return;
+    if (active !== run || run.ending) return;
     function frame(time, xrFrame) {
-      if (active !== session || failure) return;
+      if (active !== run || run.ending) return;
       try {
         if (gl.isContextLost()) throw Error('WebGL context lost');
         const pose = xrFrame.getViewerPose(space);
@@ -151,5 +181,5 @@ async function enter(mode) {
 }
 
 for (const mode of modes) el(mode).onclick = () => enter(mode);
-el('end').onclick = finish;
+el('end').onclick = () => active?.finish();
 void probe();

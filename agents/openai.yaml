@@ -1,4 +1,4 @@
 interface:
-  display_name: "PICO Space Pro 开发"
-  short_description: "PICO OS 6 空间开发、模拟器与真机验证、开发者接入、APK 和 PXRC 预审"
-  default_prompt: "用 $pico-space-pro-dev 识别当前项目的 PICO 技术栈和版本，给出一个最小可验证方案，并说明哪些结论需要真机确认。"
+  display_name: "PICO Space Pro 应用与游戏"
+  short_description: "PICO OS 6 空间应用与游戏开发、模拟器与真机验证、开发者接入和 PXRC 预审"
+  default_prompt: "用 $pico-space-pro-dev 帮我开发或调试 PICO Space Pro 应用与游戏。先核对现有技术栈和目标版本，再实现最小可验证路径，区分已测结果和真机待验项。"

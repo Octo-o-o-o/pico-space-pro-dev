@@ -40,7 +40,7 @@ class EmulatorTests(unittest.TestCase):
         self.image = png()
         self.paths = "package:/data/app/~~example/ABC==/base.apk"
         self.props = {"ro.product.brand": "Pico", "ro.kernel.qemu": "1", "sys.boot_completed": "1"}
-        self.listings = [LIST, LIST]
+        self.listings = [LIST, LIST, LIST]
         self.calls = []
         self.reply = {"success": True, "activityStarted": True, "deviceId": SERIAL, "packageName": demo.PACKAGES["model"]}
         fake = patch.object(demo, "run", side_effect=self.tool)
@@ -51,9 +51,12 @@ class EmulatorTests(unittest.TestCase):
         if args == ("adb", "devices", "-l"):
             return self.listings.pop(0)
         if args[0] == "adb":
-            self.assertEqual(args[1:3], ("-t", "3"))
             if args[3:] == ("emu", "avd", "name"):
+                self.assertEqual(args[1:3], ("-s", SERIAL))
                 return "Demo\nOK"
+            self.assertEqual(args[1:3], ("-t", "3"))
+            if args[3:] == ("get-serialno",):
+                return SERIAL
             if args[3:5] == ("shell", "getprop"):
                 return self.props[args[5]]
             if args[3:6] == ("shell", "pm", "path"):
@@ -70,8 +73,8 @@ class EmulatorTests(unittest.TestCase):
         return json.dumps({"tool_status": "SUCCESS", "data": self.reply})
 
     def call(self, *args, fail=False):
-        stream = io.StringIO()
-        with redirect_stderr(stream), redirect_stdout(stream):
+        stream, diagnostic = io.StringIO(), io.StringIO()
+        with redirect_stderr(diagnostic), redirect_stdout(stream):
             command = ["--avd", "Demo", *map(str, args)]
             if fail:
                 with self.assertRaises(SystemExit) as result:
@@ -80,7 +83,11 @@ class EmulatorTests(unittest.TestCase):
             else:
                 self.assertEqual(demo.main(command), 0)
         for private in (SERIAL, "unrelated-physical", "/data/app/", str(self.path)):
-            self.assertNotIn(private, stream.getvalue())
+            self.assertNotIn(private, stream.getvalue() + diagnostic.getvalue())
+        if "--verbose" in args:
+            self.assertIn("Checking emulator", diagnostic.getvalue())
+        if fail:
+            self.assertEqual(stream.getvalue(), "")
         if not fail:
             return json.loads(stream.getvalue())
 
@@ -99,6 +106,12 @@ class EmulatorTests(unittest.TestCase):
             with patch.dict(self.props, {key: "0"}):
                 self.call("check", fail=True)
         self.assertFalse(self.calls)
+
+    def test_console_selection_with_two_live_instances(self):
+        self.listings = [LIST + "emulator-5562 device transport_id:5\n"]
+        self.assertEqual(self.call("--transport-id", "3", "check")["android_boot"], "COMPLETE")
+        self.listings = [LIST.replace(SERIAL, "emulator-5562")]
+        self.call("check", fail=True)
 
     def test_rebind_aborts_before_capture(self):
         self.listings[1] = LIST.replace("id:3", "id:40")
@@ -143,8 +156,43 @@ class EmulatorTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_bad_capture_never_published(self):
-        for payload in (b"", png()[:-5], png().replace(struct.pack(">I", 1), struct.pack(">I", 3), 1)):
+        for payload in (b"", png()[:-5], png().replace(struct.pack(">I", 1), struct.pack(">I", 3), 1),
+                        png()[:24] + png()[-12:], png()[:33] + png()[-12:], png() + b"extra"):
             self.listings = [LIST, LIST]
             self.image = payload
             self.call("capture", self.out, "--size", "1x1", fail=True)
             self.assertFalse(self.out.exists())
+
+    def test_custom_package_and_62(self):
+        for alias, pkg in [(None, "org.example.new_game"), ("pair62", "org.example.windowpair.os62"),
+                           ("model62", "org.example.windowpair.model.os62"),
+                           ("stage", "org.example.lightgrove"), ("stage62", "org.example.lightgrove.os62"),
+                           ("hands", "org.example.handsignal")]:
+            self.listings = [LIST, LIST]
+            self.reply["packageName"] = pkg
+            args = [alias] if alias else ["--package", pkg]
+            result = self.call("--verbose", "launch", *args, self.apk)
+            self.assertEqual(result["launch_requested"], pkg)
+            self.assertEqual(self.calls[-1], ("app", "launch", pkg))
+
+    def test_invalid_package_before_adb(self):
+        for args in (["--package", "invalid id"], ["pair", "--package", "a.b"], []):
+            self.call("launch", *args, self.apk, fail=True)
+        self.assertEqual(len(self.listings), 3)
+        self.assertFalse(self.calls)
+
+    def test_capture_conflicting_receipt_or_late_rebind(self):
+        for extra in ({"deviceId": "other"}, {"outPath": "other"}, {"result": {"deviceId": "other"}}, {}):
+            self.listings = [LIST, LIST, LIST.replace("id:3", "id:7")]
+            self.reply = {"success": True, **extra}
+            self.call("capture", self.out, "--size", "1x1", fail=True)
+            self.assertFalse(self.out.exists())
+
+    def test_capture_without_id_and_interrupted_output(self):
+        self.reply = {"success": True}
+        with patch.object(demo.shutil, "copyfileobj", side_effect=OSError("disk full")):
+            self.call("capture", self.out, "--size", "1x1", fail=True)
+        self.assertFalse(self.out.exists())
+        self.listings = [LIST] * 3
+        self.call("capture", self.out, "--size", "1x1")
+        self.assertEqual(self.out.read_bytes(), self.image)

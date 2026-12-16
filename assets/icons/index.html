@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swan · 分层图标样例</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f0f4f0; color: #113d40; font: 16px/1.6 system-ui,sans-serif }
+  main { min-height: 100vh; max-width: 980px; margin: auto; padding: 36px;
+         display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7vw }
+  h1 { margin: 6px 0; font-size: 36px; letter-spacing: -.04em }
+  small { color: #2b6565; font-weight: 700; letter-spacing: .15em }
+  #icon { width: 100%; aspect-ratio: 1; position: relative; overflow: hidden;
+          box-shadow: 0 24px 48px #082f3630; border-radius: 50%; touch-action: pan-y }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+  canvas + canvas { filter: drop-shadow(0 8px 11px #00152447) }
+  nav, label { display: flex; gap: 8px; align-items: center; margin: 20px 0 }
+  nav button { flex: 1; min-width: 0; padding: 10px 6px; line-height: 1.25 }
+  button { min-height: 50px; padding: 10px 16px; color: inherit; border: 0; background: #fff;
+    border-radius: 16px; font: inherit; font-weight: 600; cursor: pointer }
+  button[aria-pressed=true] { background: #104952; color: white }
+  button:hover { box-shadow: 0 2px 8px #00152426 }
+  #save { display: grid; gap: 8px; margin: 16px 0 }
+  #save button { display: flex; justify-content: space-between; align-items: center }
+  #save span { color: #226968; font-size: 14px }
+  #two { width: 20px; height: 20px; accent-color: #144350 }
+  #hint { font-size: 14px; color: #496567 }
+  @media (max-width:720px) {
+    main { display: block; max-width: 500px; padding: 24px }
+    h1 { font-size: 29px }
+    #icon { width: min(66vw,280px); margin: 12px auto 32px }
+  }
+  @media (max-width:360px) { nav button { font-size: 14px; padding-inline: 3px } }
+</style>
+<main>
+  <div id="icon" role="img" aria-label="分层合成预览"></div>
+  <section>
+    <small>SWAN / 1024 × 1024</small>
+    <h1>分层图标样例</h1>
+    <nav aria-label="选择模板">
+      <button id="stage" aria-pressed="true">Light Grove</button>
+      <button id="windows" aria-pressed="false">Window Pair</button>
+      <button id="hands" aria-pressed="false">Hand Signal</button>
+    </nav>
+    <label><input id="two" type="checkbox">将两个前景合为一层</label>
+    <div id="save"></div>
+    <p id="hint">移动指针可预览图层错位。把各层分别保存到同一空目录。导出的是方形 PNG，圆形遮罩和阴影仅用于预览。实际悬停效果和应用配置需要单独验证。</p>
+    <p role="status" id="status"></p>
+  </section>
+</main>
+<script src="icons.js"></script>
+</html>
