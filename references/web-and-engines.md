@@ -24,7 +24,7 @@
 
 1. 按[快速入门](https://webspatial.dev/docs/introduction/getting-started)核对已安装的 `@webspatial/react-sdk`、锁文件、JSX runtime 和构建配置。2.x 示例中的 `SpatialBoot` 要先查安装版本的导出，例如 Playground 的 1.7.0 版本未导出该组件。不要臆造运行时检测 API。
 2. [最小 PWA](https://webspatial.dev/docs/how-to/minimal-pwa) 正式部署使用 HTTPS，在每个 HTML 入口链接 Manifest 并以 JSON MIME 提供。检查 `name` 或 `short_name`、`start_url`，`display` 取 `standalone` 或 `minimal-ui`。提供 `any` 和不透明、无圆角、至少 1024² 的 `maskable` 图标。隐藏系统导航时提供应用内返回。
-3. 在支持的 PICO 版本上用“以独立应用运行”验证 URL，分别观察普通标签页回退和独立运行的实际空间效果。React 使用引用访问空间元素，空间属性更新遵循运行时限制。验证多窗口、前后台和重开。商店网页能否提交另看[Web 首发](release-and-pxrc.md)。
+3. 在支持的 PICO 版本上用“以独立应用运行”验证 URL，分别观察普通标签页回退和独立运行的实际空间效果。用实际页面的标题、最终 URL 和窗口形态回读，点击“打开”或服务器返回 200 都不足以确认目标页已进入独立窗口。React 使用引用访问空间元素，空间属性更新遵循运行时限制。验证多窗口、前后台和重开。商店网页能否提交另看[Web 首发](release-and-pxrc.md)。
 
 ## Unity、Unreal、Native OpenXR
 

@@ -31,6 +31,22 @@ git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pi
 
 > $pico-space-pro-dev 帮我审查 WebXR 示例。桌面回退、头显会话、分眼绘制、选择事件和佩戴反馈分别给结论。
 
+## 构建双窗口示例
+
+在项目根目录运行，示例只会写入**新目录**。需要 Python 3.9+、JDK 17、PATH 中的 Gradle 8.10.2、Android SDK Platform 35 与 Build Tools、依赖缓存和 `apkanalyzer`。设置 `ANDROID_HOME` 指向 SDK。编译不需要 PICO CLI、Editor 或头显。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
+  (cd window-pair && gradle --offline :app:assembleDebug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    window-pair/app/build/outputs/apk/debug/app-debug.apk
+```
+
+首次使用没有缓存时，确认允许下载依赖后可移除 `--offline`。默认构建面向 OS 6.3。针对 OS 6.2 可加 `-PwindowPairSdk=6.2.8` 再检查产物，该示例的旧版 design 依赖会引入实验标记，因此预期严格检查返回 1。两个版本写入同一输出路径。
+
+获准在设备上验证后，打开 A 点一次计数，打开 B 点两次。再开 A，回主窗口只关 A，确认 B 仍显示 2。官方模板与排障步骤见[原型起步](references/quickstart.md)。
+
 ## 专题导航
 
 | 要解决的问题 | 参考页 |

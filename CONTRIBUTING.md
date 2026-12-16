@@ -14,6 +14,23 @@ Run this from the skill root. No headset or Android SDK is needed. If the inspec
 
 在技能根目录运行。若改动 APK 工具，再用真实 SDK 和有权检查的本地 APK 对照合并清单。不要提交二进制包、用户数据或私有日志。
 
+## Optional Android integration · 可选的原生集成测试
+
+[Build three debug APKs](tests/integration_windows.py) in a temporary directory. Install the dependencies described in the [quickstart](references/quickstart.md) beforehand. The test uses offline Gradle resolution by default. It leaves the Android SDK unchanged and never invokes ADB.
+
+```sh
+python3 -B tests/integration_windows.py
+```
+
+可用 `--gradle` 和 `--apkanalyzer` 指向对应程序。已有缓存时默认离线。只有允许 Gradle 获取依赖时才加 `--online`。测试会在临时目录生成调试包，并核对启动入口、SDK、ABI、摘要和实验标记。临时输出在测试后清理。Gradle 可能更新本地缓存。
+
+| SDK | Manifest case · 清单场景 | Strict exit · 严格退出码 |
+|---|---|---|
+| 6.3.4 | Absent · 无实验键 | 0 |
+| 6.2.8 | Library adds 1 · 依赖带入 | 1 |
+| 6.3.4 | Debug overlay sets 0 · 调试清单叠加 | 1 |
+| Either | Missing tool · 缺工具 | 2 |
+
 ## Manual scenarios · 人工复核
 
 Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last three prompts without a prefix to check for over-triggering.

@@ -31,6 +31,22 @@ Expect a sequence covering the packaged asset, entity lifetime, parent transform
 
 > $pico-space-pro-dev Review my WebXR demo. Separate the desktop fallback, headset session, per-eye drawing, selection and wearer feedback.
 
+## Build the two-window example
+
+From your project root, use the installed skill to create a **new** directory. This uses Python 3.9+, JDK 17, Gradle 8.10.2 on PATH, Android SDK Platform 35 and Build Tools, cached dependencies and `apkanalyzer`. Set `ANDROID_HOME` to your SDK. No PICO CLI, Editor or headset is needed for the build.
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
+  (cd window-pair && gradle --offline :app:assembleDebug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    window-pair/app/build/outputs/apk/debug/app-debug.apk
+```
+
+With an empty cache, allow dependency resolution explicitly before omitting `--offline`. The default build targets OS 6.3. For OS 6.2 use `-PwindowPairSdk=6.2.8` and recheck the resulting APK. This example's older design library adds an experimental flag, so expect exit 1 for that variant. Both builds write to the same output path.
+
+Once device testing is authorized, open A, increment its counter once, then open B and increment twice. Reopen A, close A from the main window and check that B still reads 2. See the [quickstart](references/quickstart.md) for the alternative official template and troubleshooting.
+
 ## Guides
 
 | Task | Guide |

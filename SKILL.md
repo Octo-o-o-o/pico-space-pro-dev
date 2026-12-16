@@ -12,7 +12,8 @@ description: "Develop, debug, review or validate PICO Space Pro (Swan) and PICO 
 
 | 任务 | 从这里开始 |
 |---|---|
-| 新项目、Android 迁移、设备与 BOM 兼容、升级、查找现行文档 | [路线、版本与 Kotlin 构建](references/routes.md) |
+| 从空目录建立 Kotlin 双窗口示例、选模板、验证首次构建 | [原型起步](references/quickstart.md) |
+| 路线选择、Android 迁移、设备与 BOM 兼容、升级、查找现行文档 | [路线、版本与 Kotlin 构建](references/routes.md) |
 | 窗口与 Stage、Manifest、Compose、坐标、手势、Cloud Crystal | [容器与空间体验](references/architecture-and-ux.md) |
 | 模型不显示、卡顿、3DGS、ECS、线程与资源释放 | [渲染与资源](references/performance-and-ecs.md) |
 | 追踪权限、空间数据、SpatialML、模拟器覆盖范围 | [感知与隐私](references/capabilities.md) |

@@ -5,7 +5,7 @@
 | 用户目标 | 选择 | 首个能说明问题的观察 |
 |---|---|---|
 | 复用 Android 2D 工具 | 先试 Shared Space 兼容窗口，再决定是否迁移 | 返回导航、文本输入、尺寸变化和关键服务可用 |
-| Kotlin 多窗口、浮动 UI、模型 | Spatial SDK 与 SpatialUI，按需加入 ECS | 主窗口启动，第二个实例可单独关闭，模型能被选中 |
+| Kotlin 多窗口、浮动 UI、模型 | [SpatialUI 双窗实验](quickstart.md)，按需加入 ECS | 主窗口启动，第二个实例可单独关闭，模型能被选中 |
 | 需要原始追踪、空间定位或无边界场景 | Stage 与相应 Provider | 进入和离开 Full Space，拒权后仍能返回 |
 | 端侧视觉推理 | 按平台选 SpatialML，先画出[数据流](capabilities.md) | 区分受保护结果直显、应用回读和外发 |
 | 快速体验沉浸或复用 React | [WebXR 或 WebSpatial](web-and-engines.md) | 前者验证真实会话与分眼绘制，后者验证独立运行和空间效果 |
@@ -36,7 +36,7 @@
 
 ## 实验接口与商店
 
-查[升级指南](https://developer.picoxr.com/zh/document/spatial-sdk/upgrade-sdk/)和[实验 API 规则](https://developer.picoxr.com/zh/document/spatial-sdk/notes-for-experimental-api/)。按实际 SDK 注解检查编译期 opt-in。开发变体调用 PICO 实验接口需在 `<application>` 声明 `pico.spatial.use_experimental_api=1`。从 6.3.4 起，调用受检查的实验接口而缺少声明可触发运行时崩溃。Compose 自身的实验注解分开处理。
+源码搜索覆盖当前 variant 的 main、flavor、build type 和参与打包的其他模块。核对实际使用的依赖，不能只搜主源码。查[升级指南](https://developer.picoxr.com/zh/document/spatial-sdk/upgrade-sdk/)和[实验 API 规则](https://developer.picoxr.com/zh/document/spatial-sdk/notes-for-experimental-api/)。按实际 SDK 注解检查编译期 opt-in。开发变体调用 PICO 实验接口需在 `<application>` 声明 `pico.spatial.use_experimental_api=1`。从 6.3.4 起，调用受检查的实验接口而缺少声明可触发运行时崩溃。Compose 自身的实验注解分开处理。
 
 正式版本应移除实验调用、引入它们的路径和标记，再复查最终 APK。带键会被拒审，置零仍然带键。仅删键可能引发崩溃。仅凭未发现键也无法证明没有调用。
 
