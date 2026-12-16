@@ -31,6 +31,13 @@ async function run() {
         assert.equal(await page.locator('#'+sample).getAttribute('aria-pressed'),'true');
         await page.locator('#two').setChecked(count===2);
         assert.equal(await page.locator('canvas').count(),count);
+        const opaque = await page.locator('canvas').first().evaluate(canvas=>{
+          const {width,height} = canvas;
+          const pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
+          for (let i=3;i<pixels.length;i+=4) if (pixels[i]!==255) return false;
+          return true;
+        });
+        assert.ok(opaque, sample+' must have a fully opaque background before PNG encoding');
         for (const name of files) {
           const waiting = page.waitForEvent('download');
           await page.locator('#save button',{hasText:name}).click();

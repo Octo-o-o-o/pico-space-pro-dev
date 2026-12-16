@@ -55,14 +55,20 @@ if (-not $failed -or $env:Path -ne $initial -or $env:JAVA_HOME -ne 'original') {
 $first=$env:Path
 & $env:PICO_ENTRY
 if ($first -ne $env:Path -or $env:ANDROID_HOME -ne $env:ANDROID_SDK_ROOT) { throw 'Path drift' }
-if ($env:JAVA_HOME -ne "$env:PICO_FIXTURE\Programs\PicoDev\jdk-17.0") { throw 'JDK' }
-if ($env:GRADLE_USER_HOME -ne "$env:PICO_FIXTURE\Programs\PicoDev\gradle-home") { throw 'Cache' }
 if (($env:Path -split ';')[0] -ne "$env:JAVA_HOME\bin") { throw 'PATH' }
+@($env:JAVA_HOME, $env:GRADLE_HOME, $env:ANDROID_HOME, $env:GRADLE_USER_HOME) | ConvertTo-Json -Compress
 """
             proc = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", code],
-                                  env=dict(os.environ, PICO_FIXTURE=folder, PICO_ENTRY=str(script)),
+                                  env=dict(os.environ, PICO_FIXTURE=appdata.as_posix(), PICO_ENTRY=str(script)),
                                   capture_output=True, timeout=30)
             self.assertEqual(proc.returncode, 0, proc.stderr)
+            # Get-Item can expand the runner's short TEMP path, e.g. RUNNER~1.
+            # Require the same directories, regardless of spelling and separators.
+            selected = json.loads(proc.stdout.splitlines()[-1])
+            expected = [jdk, gradle, sdk, root / "gradle-home"]
+            self.assertEqual(len(selected), len(expected))
+            for actual, directory in zip(selected, expected):
+                self.assertTrue(directory.samefile(actual), f"Unexpected selection for {directory.name}")
 
 
 class ToolTests(unittest.TestCase):

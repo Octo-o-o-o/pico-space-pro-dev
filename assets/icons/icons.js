@@ -31,8 +31,12 @@ function paint() {
   layers.forEach((paths,i)=>{
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1024;
-    const ctx = canvas.getContext('2d');
+    // A translucent backing surface can leave sub-255 alpha after gradient dithering.
+    // Keep the background opaque even on engines that ignore the context option.
+    const ctx = canvas.getContext('2d',{alpha:paths !== null});
     if (!paths) {
+      ctx.fillStyle = background[0];
+      ctx.fillRect(0,0,1024,1024);
       const gradient = ctx.createLinearGradient(180,1000,810,0);
       gradient.addColorStop(0,background[0]);
       gradient.addColorStop(1,background[1]);
