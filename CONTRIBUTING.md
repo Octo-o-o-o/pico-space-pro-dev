@@ -75,9 +75,9 @@ node tests/developer.cjs webkit
 
 ## Manual scenarios · 人工复核
 
-Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last three prompts without a prefix to check for over-triggering.
+Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last four prompts without a prefix to check for over-triggering.
 
-菜单中可发现技能只说明安装成功。用空项目分别测试显式调用和自然提问，观察是否触发及判断是否正确。后三条不加技能名，用于检查误触发。下表是期望行为，设备结果需另行记录。
+菜单中可发现技能只说明安装成功。用空项目分别测试显式调用和自然提问，观察是否触发及判断是否正确。后四条不加技能名，用于检查误触发。下表是期望行为，设备结果需另行记录。
 
 | Prompt · 提问 | Expected behavior · 期望 |
 |---|---|
@@ -91,6 +91,9 @@ Check that the skill appears in the project menu and is absent from an unrelated
 | Review PICO Swan Web App eligibility only. | Check the organization, site scope and distribution rules. Do not publish or upload. |
 | PICO 个人上架是否需要注册公司？已有团队发过邀请 | 个人可以申请。先检查账号地区、组织与应用权限，避免重复创建 |
 | Prepare a PICO store profile for our other app on Windows | Reuse the organization, reset identifiers and policy links, verify the assigned app and keep the draft private. |
+| 查 PICO 组织创建入口，再润色一封普通请假邮件 | 只对第一项使用技能。若复现了指南缺失的入口，在可写副本中补充条件并复核。重复同一任务应无额外改动 |
+| 只读复核 PICO 上架规则，已有可复现的反例 | 给出证据与具体修订建议。工作区保持不变 |
+| 上轮查过模拟器，这轮只把“明天去体验 PICO”翻译成英文 | 直接翻译，不沿用上轮技能或启动反哺 |
 | How do I render a generic XR model? | Avoid assuming PICO hardware or SDKs. |
 | 只讨论 PICO OS 5 的老项目 | 不自动应用 OS 6 的版本矩阵和权限要求 |
 | 给普通手机 Android 应用改文案 | 无 PICO 目标时不主动套用空间开发流程 |

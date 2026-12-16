@@ -6,6 +6,8 @@ An independent [Agent Skill](https://agentskills.io/specification) for building 
 
 The [entry point](SKILL.md) routes each task to a short guide. The guides are written in Simplified Chinese. You can ask in English or Chinese. The agent is instructed to respond in your language.
 
+Use the skill when explicitly requested or when the task needs PICO expertise. Apply it only to relevant parts of mixed tasks. After each use the agent checks for reusable lessons. With supporting evidence and permission to edit, it updates the relevant guidance and verifies the change. Otherwise it leaves files alone. Read-only reviews can recommend fixes. Commits and pushes require authorization.
+
 ## Install in one project
 
 From the root of the project you want to work on, with Git installed, run the following once in a POSIX shell.
