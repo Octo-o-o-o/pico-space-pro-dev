@@ -137,16 +137,86 @@ class InspectorTests(unittest.TestCase):
     @patch("scripts.inspect_apk.subprocess.run")
     def test_invalid_profiles_are_local_errors(self, run):
         for bad in (dict(appId=12345), dict(package=""), dict(appType="web"), dict(schema="v2"),
-                    dict(appId="secret@example.invalid"), dict(email="a" * 33000)):
+                    dict(appId="secret@example.invalid"), dict(email="a" * 33000),
+                    dict(appId="\t0011"), dict(package="org.class.example"), dict(package="a."+"b"*99),
+                    dict(appName="名"*51), dict(terms="https://example.invalid/web"),
+                    dict(extraField="ignored"), dict(email=42), dict(role={}), dict(description=[])):
             code, out, err = self.run_cli(*self.draft(**bad))
             self.assertEqual((code, out), (2, ""))
             self.assertNotIn("@example", err)
         self.assertEqual(self.run_cli(*self.draft(appId=""), "--require-app-id")[0], 2)
         path = Path(self.draft()[1])
-        for raw in (b"null", b"{", b"\xff", b'{"package":"x","package":"y"}'):
+        duplicate = b'{"app\\u0049d":"9999",' + path.read_bytes()[1:]
+        for raw in (b"null", b"{", b"\xff", b'{"package":"x","package":"y"}', duplicate):
             path.write_bytes(raw)
             self.assertEqual(self.run_cli("--developer-profile", str(path))[0], 2)
         run.assert_not_called()
+
+    def test_portable_profile_preserves_case_and_text_ids(self):
+        path = Path(self.draft()[1])
+        data = dict(schema=apk.PROFILE_SCHEMA, appType="android", package="org.example.OldApp",
+                    description='Line "appId" one\r\n第二行')
+        for app_id in (None, "00012345678901234567"):
+            if app_id is not None:
+                data["appId"] = app_id
+            raw = json.dumps(data, ensure_ascii=False, indent=2).replace("\n", "\r\n")
+            path.write_bytes(raw.encode("utf-8-sig"))
+            self.assertEqual(apk.developer_target(path), (data["package"], app_id or ""))
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_release_basics_are_opt_in_and_independent_of_package_match(self, run):
+        for suffix in ("", ".model", ".os62", ".model.os62"):
+            package = "org.example.windowpair" + suffix
+            run.return_value.stdout = manifest().replace(b"org.example.app", package.encode())
+            profile = self.draft(package=package)
+            self.assertEqual(self.run_cli(*profile)[0], 0)
+            status, out, err = self.run_cli(*profile, "--check-release-basics")
+            self.assertEqual((status, err), (1, ""))
+            checks = json.loads(out)["checks"]
+            for key in ("debuggable", "sample_package"):
+                self.assertEqual(checks[key]["status"], "MISMATCH")
+            for key in ("profile_package", "experimental_flag_present"):
+                self.assertEqual(checks[key]["status"], "MATCH")
+        run.return_value.stdout = manifest(FLAG_ZERO).replace(b'true', b'false')
+        self.assertEqual(self.run_cli("--check-release-basics")[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_release_basics_keep_unresolved_and_split_unknown(self, run):
+        for value, code in (("false", 0), ("0", 0), ("true", 1), ("1", 1), ("@bool/debug", 3)):
+            run.return_value.stdout = manifest().replace(b'true', value.encode())
+            self.assertEqual(self.run_cli("--check-release-basics")[0], code)
+        plain = manifest().replace(b'a:debuggable="true"', b'').replace(
+            b"org.example.app", b"org.example.windowpair.custom")
+        run.return_value.stdout = plain
+        self.assertEqual(self.run_cli("--check-release-basics")[0], 0)
+        run.return_value.stdout = plain.replace(b"<manifest ", b'<manifest split="config.en" ')
+        status, out, _ = self.run_cli("--check-release-basics", "--current-version-code", "1")
+        self.assertEqual(status, 3)
+        for key in ("debuggable", "experimental_flag_present", "version_code_increase"):
+            self.assertEqual(json.loads(out)["checks"][key]["status"], "UNKNOWN")
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_update_requires_increase_over_live_version(self, run):
+        run.return_value.stdout = manifest()
+        for current, code in (("9", 0), ("11", 0), ("12", 1), ("13", 1)):
+            status, out, _ = self.run_cli("--current-version-code", current)
+            self.assertEqual(status, code)
+            self.assertEqual(json.loads(out)["checks"]["version_code_increase"]["observed"], 12)
+        for attribute in (b"", b'a:versionCode="@integer/latest"', b'a:versionCode="0"',
+                          b'a:versionCode="12" a:versionCodeMajor="1"'):
+            run.return_value.stdout = manifest().replace(b'a:versionCode="12"', attribute)
+            self.assertEqual(self.run_cli("--current-version-code", "9")[0], 3)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_windows_default_resolves_batch_file_and_keeps_explicit_path(self, run):
+        analyzer = r"C:\SDK Tools\bin\apkanalyzer.bat"
+        run.return_value.stdout = manifest()
+        with patch.object(apk.sys, "platform", "win32"), patch.object(apk.shutil, "which", return_value=analyzer) as which:
+            self.assertEqual(self.run_cli()[0], 0)
+            self.assertEqual(run.call_args.args[0][0], analyzer)
+            self.assertEqual(self.run_cli("--apkanalyzer", "custom.bat")[0], 0)
+            self.assertEqual(run.call_args.args[0][0], "custom.bat")
+            which.assert_called_once_with("apkanalyzer")
 
     @patch("scripts.inspect_apk.subprocess.run")
     def test_strict_and_normal_exit_codes(self, run):
@@ -216,7 +286,9 @@ class InspectorTests(unittest.TestCase):
 
     @patch("scripts.inspect_apk.subprocess.run")
     def test_invalid_target_values_never_run_a_tool(self, run):
-        for args in (("--pico-os", "6"), ("--expect-sdk", "6.3"), ("--expect-sha256", "abc")):
+        for args in (("--pico-os", "6"), ("--expect-sdk", "6.3"), ("--expect-sha256", "abc"),
+                     ("--current-version-code", "0"), ("--current-version-code", "1.0"),
+                     ("--current-version-code", "2147483648")):
             with self.assertRaises(SystemExit) as exit_info:
                 self.run_cli(*args)
             self.assertEqual(exit_info.exception.code, 2)

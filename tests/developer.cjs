@@ -29,11 +29,16 @@ async function check(browser) {
   const select = (id, val) => el(id).selectOption(val);
   const value = id => el(id).inputValue();
   const fill = (id, val) => el(id).fill(val);
-  async function load(data) {
+  // Keep actual file downloads for the round trips. Avoid triggering download limits in loops.
+  const snapshot = () => page.evaluate(()=>({...draft}));
+  async function load(data, discard=false) {
+    if (discard) page.once('dialog',d=>d.accept());
     await el('file').setInputFiles({
-      name:'本机 draft.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(data))
+      name:'本机 draft.json', mimeType:'application/json',
+      buffer:Buffer.isBuffer(data) ? data : Buffer.from(JSON.stringify(data))
     });
     await page.waitForFunction(() => document.getElementById('file').value === '');
+    if (discard) assert.equal(await el('feedback').evaluate(e=>e.classList.contains('bad')),false);
   }
   async function save() {
     const [download] = await Promise.all([page.waitForEvent('download'), action('save')]);
@@ -44,14 +49,21 @@ async function check(browser) {
   }
 
   assert.equal(await el('official').getAttribute('href'), 'https://developer-cn.picoxr.com/newconsole/');
+  await step(2);
+  assert.match(await el('advice').innerText(), /返回旧版/);
+  await step(1);
   await page.locator('.choices button').nth(2).click();
   assert.match(await el('advice').innerText(), /邀请/);
   await select('region','other');
   assert.equal(await el('official').getAttribute('href'), 'https://developer.picoxr.com/newconsole/');
+  await step(2);
+  assert.doesNotMatch(await el('advice').innerText(), /返回旧版/);
+  await step(1);
   await select('region','cn');
   await page.locator('.choices button').nth(1).click();
   await select('entity','enterprise');
   await action('next');
+  assert.match(await el('advice').innerText(), /原组织/);
   assert.match(await el('advice').innerText(), /对公/);
   await fill('organization','Example Studio 示例');
   await fill('description','First line\n第二行');
@@ -60,7 +72,12 @@ async function check(browser) {
   await select('role','app');
   await select('qualification','pending');
   assert.match(await el('advice').innerText(), /无需重提/);
+  assert.match(await el('advice').innerText(), /主体资质/);
+  await select('qualification','returned');
+  assert.match(await el('advice').innerText(), /原组织/);
   await select('qualification','approved');
+  assert.match(await el('advice').innerText(), /已认证.*我的应用/);
+  await fill('developerId','0001234');
   await action('next');
   await select('appType','spatial');
   await fill('appName','Orbit');
@@ -77,7 +94,11 @@ async function check(browser) {
   await fill('privacy','https://example.invalid/privacy');
   await fill('website','https://name:pw@example.invalid/');
   assert.equal(await el('website').getAttribute('aria-invalid'),'true');
+  assert.equal(await el('count').innerText(),'6 / 7');
   await fill('website','https://example.invalid/');
+  await fill('agreement','https://example.invalid/policy?invalid=yes');
+  assert.equal(await el('count').innerText(),'6 / 7');
+  await fill('agreement','');
   await action('language');
   assert.equal(await value('email'),'help@example.invalid');
   assert.equal(await el('count').innerText(),'7 / 7');
@@ -99,6 +120,91 @@ async function check(browser) {
   await load({...data,appId:123});
   await page.waitForSelector('#feedback.bad');
   assert.deepEqual(await save(),data);
+  // A duplicate (including a Unicode-escaped key) must not replace an ID on import.
+  const raw=JSON.stringify(data);
+  for (const invalid of [
+    Buffer.from('{"appId":"123",'+raw.slice(1)),
+    Buffer.from('{"app\\u0049d":"123",'+raw.slice(1)),
+    Buffer.from([0xff]), Buffer.alloc(32769,32),
+    Buffer.from(JSON.stringify({...data,package:'org.class.app'})),
+    Buffer.from(JSON.stringify({...data,terms:'https://example.invalid/terms'}))
+  ]) {
+    await load(invalid);
+    assert.equal(await el('feedback').evaluate(e=>e.classList.contains('bad')),true);
+    assert.deepEqual(await snapshot(),data);
+  }
+  const windows={...data,description:'Text "appId": \\\\ \r\n第二行'};
+  await load(Buffer.from('\uFEFF'+JSON.stringify(windows,null,2).replaceAll('\n','\r\n')));
+  assert.deepEqual(await save(),{...windows,description:windows.description.replace('\r\n','\n')});
+  await load(data);
+  await step(2);
+  for (const key of ['organization','developerId']) {
+    page.once('dialog',d=>d.dismiss());
+    await fill(key,'changed');
+    assert.equal(await value(key),data[key]);
+  }
+  page.once('dialog',d=>d.accept());
+  await fill('organization','Same Studio');
+  const renamed={...data,organization:'Same Studio'};
+  assert.deepEqual(await snapshot(),renamed);
+  page.once('dialog',d=>d.dismiss());
+  await action('switchOrg');
+  assert.deepEqual(await snapshot(),renamed);
+  page.once('dialog',d=>d.accept());
+  await action('switchOrg');
+  const switched=await save();
+  assert.equal(switched.region,'cn');
+  assert.equal(switched.entity,'enterprise');
+  assert.equal(switched.qualification,'unknown');
+  assert.equal(switched.role,'unknown');
+  for (const k of ['organization','description','developerId','appName','appType','package','appId',
+                   'developer','publisher','email','website','privacy','agreement','terms']) assert.equal(switched[k],'');
+  for (const pkg of ['com.test.orbit','com.unitysample.demo','org.example.Orbit','org.example.windowpair',
+                     'org.example.windowpair.model','org.example.windowpair.os62','org.example.windowpair.model.os62']) {
+    await load({...data,package:pkg});
+    await step(3);
+    assert.equal(await el('count').innerText(),'6 / 7');
+    assert.match(await el('packageHelp').innerText(),/受限|示例/);
+    assert.equal((await snapshot()).package,pkg);
+  }
+  await load(data);
+  await step(3);
+  page.once('dialog',d=>d.accept());
+  await fill('appId','not valid');
+  assert.equal(await el('appId').getAttribute('aria-invalid'),'true');
+  page.once('dialog',d=>d.accept());
+  await fill('package','org.example.second');
+  assert.equal(await el('appId').getAttribute('aria-invalid'),'false');
+  assert.equal(await el('appIdError').textContent(),'');
+  for (const [key,next] of [['package','org.example.another'],['appName','New App'],['appId','6789']]) {
+    await load(data,true);
+    await step(3);
+    page.once('dialog',d=>d.dismiss());
+    await fill(key,next);
+    assert.deepEqual(await snapshot(),data);
+    page.once('dialog',d=>d.accept());
+    await fill(key,next);
+    if (key==='appId') {
+      assert.deepEqual(await snapshot(),{...data,appId:next});
+    } else {
+      assert.equal(await value('appId'),'');
+      assert.deepEqual(await snapshot(),{...data,[key]:next,appId:'',role:'unknown',privacy:''});
+      await fill('appId','000123');
+      assert.equal((await snapshot()).appId,'000123');
+    }
+  }
+  for (const role of ['owner','admin','app','finance','data']) {
+    await load({...data,role,agreement:'https://example.invalid/agreement'},true);
+    await step(3);
+    page.once('dialog',d=>d.accept());
+    await action('reuse');
+    const copy=await snapshot();
+    assert.equal(copy.role,['owner','admin'].includes(role)?role:'unknown');
+    assert.equal(copy.qualification,'approved');
+    assert.equal(copy.developerId,data.developerId);
+    assert.equal(copy.agreement,'');
+  }
+  await load(data,true);
   await step(3);
   page.once('dialog',d=>d.dismiss());
   await select('appType','web');
@@ -113,6 +219,8 @@ async function check(browser) {
   const web = await save();
   assert.equal(web.package,'');
   assert.equal(web.appType,'web');
+  assert.equal(web.role,'unknown');
+  assert.equal(web.privacy,'');
   await step(3);
   page.once('dialog',d=>d.accept());
   await action('reuse');

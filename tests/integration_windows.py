@@ -76,6 +76,17 @@ def verify(apk, analyzer, sdk, marker, has_model):
     for key, value in expected.items():
         if data[key] != value:
             raise RuntimeError(f"{sdk}: unexpected {key}: {data[key]!r}")
+    release = subprocess.run(
+        [sys.executable, "-B", str(ROOT / "scripts/inspect_apk.py"), str(apk), "--apkanalyzer",
+         analyzer, "--check-release-basics", "--current-version-code", "1",
+         "--developer-profile", str(profile)], stdout=subprocess.PIPE, timeout=120)
+    checks = json.loads(release.stdout)["checks"]
+    if (release.returncode != 1 or TEST_ID.encode() in release.stdout
+            or any(checks[k]["status"] != "MISMATCH" for k in
+                   ("debuggable", "sample_package", "version_code_increase"))
+            or checks["experimental_flag_present"]["status"] != ("MATCH" if marker is None else "MISMATCH")
+            or checks["profile_package"]["status"] != "MATCH"):
+        raise RuntimeError("A matching developer profile must not hide a debug sample or unchanged version.")
     for key, value in (("pico.spatial.sdk_version_string", sdk), ("pico.spatial.isspatial", "1"),
                        (FLAG, marker)):
         actual = [(item["scope"], item["value"]) for item in metadata if item["name"] == key]
@@ -95,6 +106,7 @@ def verify(apk, analyzer, sdk, marker, has_model):
     if missing.returncode != 2 or missing.stdout:
         raise RuntimeError("A missing apkanalyzer must exit 2 without reporting APK facts.")
     print(json.dumps({"sdk": sdk, "marker": marker, "app_id": expected_id, "strict_exit": result.returncode,
+                      "release_basics_exit": release.returncode,
                       "missing_tool_exit": missing.returncode, "sha256": sha}), flush=True)
     return sha
 

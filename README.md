@@ -40,7 +40,7 @@ open ".agents/skills/pico-space-pro-dev/assets/developer.html"
 Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
 ```
 
-Save a plain-text JSON draft outside Git. Import it to continue or reuse the organization for a different app. The tool has no automatic sign-in, registration or upload. Complete identity checks, agreements, email verification and submission on PICO. Use `--developer-profile` to compare the APK package and optional `pvr.app.id`. See the [developer guide](references/developer.md).
+Save the plain-text JSON outside Git. After qualification, import the draft, choose **Existing developer** and record the status shown in the console. **Switch organization** clears the old profile. **Reuse organization for another app** keeps the organization and contact details but clears app identifiers, scoped roles and policy links. The editor works offline. Complete sign-in, identity checks, agreements, email verification and submission on PICO. See the [developer guide](references/developer.md).
 
 > $pico-space-pro-dev I have an individual PICO organization. Compare an existing Spatial APK with my local draft on Windows. Keep the IDs and email private and leave the console unchanged.
 
@@ -149,6 +149,8 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 ```
 
 The [script](scripts/inspect_apk.py) reads one local APK. Its JSON includes a SHA-256 digest, version and SDK fields, launcher declarations, permission names, native library directories and selected PICO metadata. It does not install the app, contact a headset or upload the file.
+
+Add `--developer-profile FILE` to compare the package and optional `pvr.app.id` without printing the ID. For a release candidate, `--check-release-basics` checks debug mode, this skill’s sample package names and experimental metadata. For an update, add `--current-version-code 42` with the actual live code for that channel. The new code must be higher. Verify signing and [store requirements](references/release-and-pxrc.md) separately.
 
 | Exit | Meaning |
 |---|---|

@@ -11,10 +11,12 @@
 对照[发布准备](https://developer.picoxr.com/zh/document/distribute/app-publish-prepare/)和[非 Web 首发指南](https://developer.picoxr.com/zh/document/distribute/app-publish-first-version/)，检查**计划送审的那个包**。
 
 - [成品清单和签名](verification.md)　确认应用身份、包名、版本、渠道、签名连续性、入口和目标设备。首次上传前确定包名，避开保留前缀。官方对首发前更名有不同说明，勿依赖上传后修改。包内若声明 `pvr.app.id`，应与目标应用一致。
-- **更新**　[新版控制台更新日志](https://developer.picoxr.com/zh/document/distribute/new-console-release-notes/)自 0.5.12 起要求更新包的 `versionCode` 大于当前在架版本。驳回后修改原申请时，另核控制台提示。`versionName` 作展示。检查同渠道重复包和签名变更。debug 产物与正式签名包分开处理。
+- **本地筛查**　用[检查脚本](verification.md)的 `--check-release-basics` 排查调试模式、内置示例包名和实验标记。包名与草稿匹配时也要单独检查。另核正式签名与实际渠道。
+- **更新**　首发指南对同渠道更新写“大于等于”，[新版控制台更新日志](https://developer.picoxr.com/zh/document/distribute/new-console-release-notes/)自 0.5.12 起写“大于”。按后一条预审，用 `--current-version-code` 传同渠道在架 `versionCode`，勿用展示用的 `versionName`。首发无在架值。原版本驳回后修改重提按页面提示处理。
 - **设备与 ABI**　R1002 要求 64 位。核对原生库和目标设备 ABI，不能仅据此推出 arm64 是唯一合法 ABI。无原生库时不能因空列表判失败。按当前消费者商店上传页，包含 PICO 4 / Neo3 系列时 `minSdk` ≤29，仅 PICO 4 Ultra 时 ≤34。Kotlin Spatial 的 ≥35 基线应单独规划 Swan 版本。
 - **包体**　R1003 和上传页写 APK ≤4 GB，准备页写 ≤3 GB。可先按 3 GB 做工程预算，再核实际渠道限制。资源包另查数量、大小与加载路径。
-- **空间与 XR**　按[实验接口规则](routes.md)核验调用与标记。若包含 `IMMERSIVE_HMD`，核对 `pvr.sdk.version` 或 `pxr.sdk.version_code`。面向 Swan 且含美国地区时，当前上传页列 Unity 为 0.13.1、Unreal 为 0.13.2，或相应 version code ≥6000。按真实 SDK 产物核对，不手改数字冒充版本。
+- **空间与 XR**　按[实验接口规则](routes.md)核验调用与标记。若包含 `IMMERSIVE_HMD`，核对 `pvr.sdk.version` 或 `pxr.sdk.version_code`。按真实 SDK 产物核对，不手改数字冒充版本。
+- **全球商店 SDK**　2026-12-16 在[大陆控制台](https://developer-cn.picoxr.com/newconsole/)的“我的应用”看到公告，自 2026-10-08 起 Space Pro 全球商店要求 SDK 0.13.2 或 V6.0.0 及以上。首发指南在 Swan 含美国地区的场景仍列 Unity 0.13.1、Unreal 0.13.2 或相应 version code ≥6000。仅凭 Unity 0.13.1 暂不判通过。对照当前公告、目标引擎、商店地区与上传页复核。此处不替代 Kotlin Spatial SDK 与 PICO OS 的兼容性检查。
 - **权限与服务**　R5001/2 要求最小、受支持的权限，检查首次启动、拒绝、撤销与恢复。`targetSdkVersion` ≥23 是该条款的下限，Kotlin 构建要求另查。R9002 核对 Firebase、Cloud Messaging、OneSignal 等依赖及设备缺少 GMS 时的关键路径，逐项查具体服务。
 
 ## Web 应用

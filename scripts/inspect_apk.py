@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -18,6 +19,17 @@ FIELDS = {
     "pvr.sdk.version", "pxr.sdk.version_code", "pvr.sdk.version_code",
 }
 PROFILE_SCHEMA = "pico-developer/v1"
+PROFILE_FIELDS = set("""
+    schema route region entity organization description role qualification developerId
+    appType appName package appId developer publisher email website agreement privacy terms
+""".split())
+JAVA_KEYWORDS = set("""
+    abstract assert boolean break byte case catch char class const continue default do double else enum
+    extends final finally float for goto if implements import instanceof int interface long native new
+    package private protected public return short static strictfp super switch synchronized this throw
+    throws transient try void volatile while true false null
+""".split())
+SAMPLE_PACKAGE = r"org\.example\.windowpair(?:\.model)?(?:\.os62)?"
 APP_ID = "pvr.app.id"
 ID_PATTERN = r"[A-Za-z0-9_-]{1,128}"
 
@@ -39,12 +51,22 @@ def developer_target(path):
             raise ValueError()
         profile = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
         if (not isinstance(profile, dict) or profile.get("schema") != PROFILE_SCHEMA
-                or profile.get("appType") not in ("spatial", "android", "openxr")):
+                or not PROFILE_FIELDS.issuperset(profile)):
             raise ValueError()
-        package, app_id = profile.get("package"), profile.get("appId")
-        if (not isinstance(package, str)
+        for key, value in profile.items():
+            if not isinstance(value, str) or len(value) > 4096:
+                raise ValueError()
+            if key == "description":
+                value = value.replace("\r\n", "").replace("\n", "")
+            if re.search(r"[\x00-\x1f\x7f]", value):
+                raise ValueError()
+        if profile.get("appType") not in ("spatial", "android", "openxr") or profile.get("terms", "").strip():
+            raise ValueError()
+        package, app_id = profile.get("package", "").strip(), profile.get("appId", "").strip()
+        if (len(package) > 100 or len(profile.get("appName", "").strip()) > 50
                 or not re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)+", package, re.ASCII)
-                or not isinstance(app_id, str) or (app_id and not re.fullmatch(ID_PATTERN, app_id))):
+                or JAVA_KEYWORDS.intersection(package.split("."))
+                or (app_id and not re.fullmatch(ID_PATTERN, app_id))):
             raise ValueError()
     except (OSError, ValueError, RecursionError):
         raise ValueError("Use a local developer draft with an Android/Spatial/OpenXR type, "
@@ -126,6 +148,8 @@ def manifest_facts(xml, target=None, require_id=False):
         "pico_metadata": metadata,
         "experimental_flag_present": any(row["name"] == FLAG for row in metadata),
     }
+    if ANDROID + "versionCodeMajor" in root.attrib:
+        result["version_code_major"] = root.get(ANDROID + "versionCodeMajor")
     if target is not None:
         result["checks"] = {
             "profile_package": {"status": "MATCH" if result["package"] == target[0] else "MISMATCH"},
@@ -144,6 +168,9 @@ def inspect(apk, analyzer, target=None, require_id=False):
             match[1] for path in archive.namelist()
             if (match := re.fullmatch(r"lib/([^/]+)/[^/]+\.so", path))
         }
+    # Windows SDK command-line tools include apkanalyzer.bat. Resolve PATHEXT on PATH.
+    if sys.platform == "win32" and analyzer == "apkanalyzer":
+        analyzer = shutil.which(analyzer) or analyzer
     proc = subprocess.run(
         [analyzer, "manifest", "print", str(apk)], capture_output=True, timeout=90, check=True
     )
@@ -161,6 +188,14 @@ def inspect(apk, analyzer, target=None, require_id=False):
     return result
 
 
+def version_code(value):
+    """Read an ordinary decimal Android versionCode for a local update comparison."""
+    if not re.fullmatch(r"[0-9]{1,10}", value or ""):
+        return None
+    number = int(value)
+    return number if 0 < number <= 2147483647 else None
+
+
 def compare(report, args):
     """Check only the requested constraints. Unknown evidence is never a match."""
     checks = report.get("checks", {})
@@ -176,9 +211,24 @@ def compare(report, args):
         check("package", args.expect_package, report["package"])
     if args.expect_sha256:
         check("sha256", args.expect_sha256.lower(), report["sha256"])
-    if args.fail_on_experimental:
+    if args.fail_on_experimental or args.check_release_basics:
         present = report["experimental_flag_present"]
         check("experimental_flag_present", False, None if report["split_hint"] and not present else present)
+    if args.check_release_basics:
+        raw = report["debuggable"].strip().lower()
+        debug = None
+        if raw in {"true", "1", "0x1", "0xffffffff"}:
+            debug = True
+        elif not report["split_hint"] and raw in {"false", "0", "0x0", "0x00000000"}:
+            debug = False
+        check("debuggable", False, debug)
+        check("sample_package", False, bool(re.fullmatch(SAMPLE_PACKAGE, report["package"])))
+    if args.current_version_code is not None:
+        actual = version_code(report["version_code"])
+        if report["split_hint"] or report.get("version_code_major", "0") != "0":
+            actual = None
+        current = args.current_version_code
+        check("version_code_increase", f"> {current}", actual, actual is not None and actual > current)
 
     if args.expect_sdk or args.pico_os:
         versions = [row["value"] for row in report["pico_metadata"]
@@ -211,6 +261,10 @@ def main(argv=None):
     parser.add_argument("--apkanalyzer", default="apkanalyzer", help="Android SDK apkanalyzer executable")
     parser.add_argument("--fail-on-experimental", action="store_true",
                         help="Exit 1 if the PICO experimental metadata key is present, even if zero")
+    parser.add_argument("--check-release-basics", action="store_true",
+                        help="Check for debug mode, bundled sample packages and experimental metadata only")
+    parser.add_argument("--current-version-code", metavar="N",
+                        help="For updates, require a versionCode greater than the currently published N")
     parser.add_argument("--expect-package", help="Exact Android applicationId (package name)")
     parser.add_argument("--developer-profile", type=Path, metavar="DRAFT",
                         help="Compare the package and any pvr.app.id with a local developer JSON draft")
@@ -220,6 +274,10 @@ def main(argv=None):
     parser.add_argument("--expect-sdk", help="Expected Kotlin Spatial SDK, e.g. 6.3.4")
     parser.add_argument("--pico-os", help="Compare the OS 6 major.minor with the packaged SDK floor")
     args = parser.parse_args(argv)
+    if args.current_version_code is not None:
+        args.current_version_code = version_code(args.current_version_code)
+        if args.current_version_code is None:
+            parser.error("--current-version-code requires a positive 32-bit decimal versionCode")
     if args.expect_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_sha256):
         parser.error("--expect-sha256 requires 64 hexadecimal characters")
     if args.expect_sdk is not None and not re.fullmatch(SDK_PATTERN, args.expect_sdk):

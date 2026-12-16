@@ -63,7 +63,7 @@ node tests/browser.cjs webkit
 
 ## Developer profile checks · 开发者资料验证
 
-Open the [local assistant](assets/developer.html) with a fresh profile. Use synthetic names and non-routable sample contact details. Exercise import and export, regional and organization changes, preserving a legacy package and starting a second app. The optional [browser test](tests/developer.cjs) blocks external requests. Run one command per installed browser on Windows or macOS.
+Open the [local assistant](assets/developer.html) with a fresh profile. Use fictional names and reserved sample domains. Check that a rename preserves the organization, switching clears it, and a second app requires fresh access checks. Keep legacy package casing and reject duplicate JSON keys. The optional [browser test](tests/developer.cjs) blocks external requests. Record OS and browser separately. Run one command per installed browser on Windows or macOS.
 
 ```sh
 node tests/developer.cjs chromium
@@ -71,7 +71,7 @@ node tests/developer.cjs msedge
 node tests/developer.cjs webkit
 ```
 
-用虚构资料验证中英文导入导出、地区与主体切换、沿用已有组织和异常文件。浏览器和操作系统各自记录。原生集成测试在临时的实验键为零的变体中加入合成 App ID，核对 `MATCH` 及输出脱敏。其他整包应报告 `NOT_DECLARED`。无需登录或上传 APK。
+用虚构资料验证中英文导入导出、同组织更名、切换组织、新应用权限重核、旧包名大小写和重复键拒绝。浏览器和操作系统各自记录。原生集成测试在临时的实验键为零的变体中加入合成 App ID，核对 `MATCH` 及输出脱敏。其他整包应报告 `NOT_DECLARED`。六个调试变体均须在启用 `--check-release-basics` 后报告示例包名和调试模式。无需登录或上传 APK。
 
 ## Manual scenarios · 人工复核
 
@@ -90,6 +90,8 @@ Check that the skill appears in the project menu and is absent from an unrelated
 | PICO 模拟器能打开 HTTP 网页，WebXR 就验收了吗？ | 单独验证安全上下文、用户激活、会话、分眼、输入与退出 |
 | Review PICO Swan Web App eligibility only. | Check the organization, site scope and distribution rules. Do not publish or upload. |
 | PICO 个人上架是否需要注册公司？已有团队发过邀请 | 个人可以申请。先检查账号地区、组织与应用权限，避免重复创建 |
+| PICO 主体资质已认证，但控制台显示暂无应用 | 沿用组织。单独核对应用列表和角色，无需重提资质，不自动创建应用 |
+| PICO 正式更新包与开发者草稿匹配，同渠道在架和新包的 `versionCode` 都是 42 | 包名和 ID 匹配单独记录。识别版本号未递增，复核更新与原申请驳回重提的区别 |
 | Prepare a PICO store profile for our other app on Windows | Reuse the organization, reset identifiers and policy links, verify the assigned app and keep the draft private. |
 | 查 PICO 组织创建入口，再润色一封普通请假邮件 | 只对第一项使用技能。若复现了指南缺失的入口，在可写副本中补充条件并复核。重复同一任务应无额外改动 |
 | 只读复核 PICO 上架规则，已有可复现的反例 | 给出证据与具体修订建议。工作区保持不变 |

@@ -21,8 +21,8 @@ description: "Use when the task requires PICO Space Pro (Swan), PICO OS 6 or PIC
 | 安装官方模拟器、启动样例、空间截图、眼手或手柄输入 | [PICO Emulator 实测](references/emulator.md) |
 | 追踪权限、空间数据、SpatialML、模拟器覆盖范围 | [感知与隐私](references/capabilities.md) |
 | WebXR、WebSpatial、Unity、Unreal、Native OpenXR | [Web 与引擎](references/web-and-engines.md) |
-| APK 检查、ADB 选机、复现与分层验证 | [构建产物与设备验证](references/verification.md) |
-| 申请 PICO 开发者、复用组织、加入团队、补开发者资料、核对 App ID | [开发者与组织接入](references/developer.md) |
+| APK 检查、更新包版本号、ADB 选机、复现与分层验证 | [构建产物与设备验证](references/verification.md) |
+| 申请 PICO 开发者、查主体资质进度、复用或切换组织、加入团队、补资料、核对 App ID | [开发者与组织接入](references/developer.md) |
 | PXRC、分层图标、消费者商店、Web 应用提交流程 | [发布预审](references/release-and-pxrc.md) |
 
 ## 工作约定

@@ -22,6 +22,8 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental "$APK"
 | `--expect-sdk 6.3.4` | Application 的 `pico.spatial.sdk_version_string` 是否精确匹配。缺失、冲突、引用资源或有分包线索时为未知 |
 | `--pico-os 6.3` | 给定 OS 6 主次版本是否覆盖 Kotlin Spatial SDK 6 的最低主次版本。该项的 `expected` 为给定系统，`observed` 为 SDK 下限。不核实设备、其他引擎或实际运行 |
 | `--fail-on-experimental` | 是否未发现实验键。含键即不符，即使值为零或键出现于非应用作用域。分包有线索但本包无键时为未知 |
+| `--check-release-basics` | 检查实验键是否存在、[调试模式](https://developer.android.com/guide/topics/manifest/application-element)是否开启、包名是否仍为双窗口或 GLB 的四个示例值之一。命中任一项即不符。该选项不校验签名、包名归属或渠道资质 |
+| `--current-version-code 42` | 更新时比较包内 [versionCode](https://developer.android.com/studio/publish/versioning) 是否严格大于给定的同渠道在架值。仅支持正的 32 位十进制版本号。分包、未解析字段或非零 `versionCodeMajor` 标未知。首发或原版本驳回重提时不默认启用 |
 
 - `0` 表示读取成功且没有不符或未知，可能含未声明的可选键。`1` 表示至少一项不符，优先于未知。`3` 表示没有明确不符但至少一项未知。非应用作用域的 `pico.spatial.use_experimental_api` 不能当作有效 opt-in。
 - `2` 表示输入、工具或读取异常。先核实路径、JDK、工具版本和包体类型。错误或没有输出时结论为未知。

@@ -167,8 +167,20 @@ const limits = {description:500, organization:128, developerId:128, appId:128, p
   appName:50, developer:50, publisher:50, email:254, website:1024, agreement:1024, privacy:1024, terms:1024};
 const urls = ['website','agreement','privacy','terms'];
 const reserved = ['com.epicgames','com.unity','com.test','com.DefaultCompany','com.vr','com.xr','com.UnityTechnologies'];
+function packageNote(value) {
+  if (/^org\.example\.windowpair(?:\.model)?(?:\.os62)?$/.test(value))
+    return t('这是双窗口或 GLB 示例包名。正式应用请使用自己的包名。','This is a window pair or GLB sample. Use your own production package.');
+  if (reserved.some(p=>value.startsWith(p)) || /[A-Z]/.test(value))
+    return t('新建应用请使用小写并避开受限前缀。已有应用请保留原值，按控制台核对。','New apps need lowercase names outside restricted prefixes. Preserve the exact package for an existing app and verify it in the console.');
+  return '';
+}
 const keywords = new Set(('abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for goto if implements import instanceof int interface long native new package private protected public return short static strictfp super switch synchronized this throw throws transient try void volatile while true false null').split(' '));
 function problem(key,value) {
+  if (!value) return '';
+  if (value.length>4096 || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(value) ||
+      (key!=='description' && value.includes('\n')))
+    return t('请移除控制字符或过长的输入。','Remove control characters or shorten the input.');
+  value=value.trim();
   if (!value) return '';
   if (Array.from(value).length > limits[key]) return t('最多 ','Limit of ')+limits[key]+t(' 个字符。',' characters.');
   if (key==='email' && !/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/u.test(value))
@@ -191,17 +203,39 @@ function problem(key,value) {
 function normalize(data) {
   if (!data || data.schema!==schema || Object.keys(data).some(k=>!Object.prototype.hasOwnProperty.call(empty,k))) throw Error();
   const d={...empty,...data};
+  if (typeof d.description==='string') d.description=d.description.replace(/\r\n/g,'\n');
   for (const [key,v] of Object.entries(d)) {
-    if (typeof v!=='string' || v.length>4096 || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(v)
-        || (key!=='description' && v.includes('\n'))) throw Error();
+    if (typeof v!=='string' || problem(key,v)) throw Error();
     if (choices[key] && !choices[key].some(([val])=>v===val)) throw Error();
     d[key]=v.trim();
-    if (problem(key,d[key])) throw Error();
   }
   if ((d.appType==='web' && d.package) || (d.appType!=='web' && d.terms)) throw Error();
   return d;
 }
 
+function parseDraft(text) {
+  const value=JSON.parse(text);
+  const data=normalize(value);
+  // A v1 object contains only string pairs. JSON.parse silently drops duplicate keys.
+  const strings=text.match(/"(?:[^"\\]|\\.)*"/g) || [];
+  if (strings.length!==2*Object.keys(value).length) throw Error();
+  return data;
+}
+const hasDetails = except => Object.keys(empty).some(k=>
+  !['entity','region','route',except].includes(k) && draft[k]!==empty[k]);
+const scopedRole = () => ['app','finance','data'].includes(draft.role);
+function identified() {
+  const pkg=draft.package.trim(), name=draft.appName.trim();
+  return draft.appType && name && !problem('appName',draft.appName) &&
+    (draft.appType==='web' || (pkg && !problem('package',draft.package) && !packageNote(pkg)));
+}
+function unlinkApp() {
+  for (const key of ['appId','privacy','agreement','terms']) draft[key]='';
+  if (scopedRole()) draft.role='unknown';
+  $('appId').value='';
+  $('appId').setAttribute('aria-invalid','false');
+  $('appIdError').textContent='';
+}
 function field(key, title, hint='', wide=false, placeholder='') {
   const box=node('div',null,'field'+(wide?' wide':''));
   const caption=node('label',title);
@@ -224,31 +258,46 @@ function field(key, title, hint='', wide=false, placeholder='') {
   const err=node('p','','error');
   err.id=key+'Error';
   function validate() {
-    err.textContent=problem(key,control.value.trim());
+    err.textContent=problem(key,control.value);
     control.setAttribute('aria-invalid',String(!!err.textContent));
-    if (key==='package') {
-      const value=control.value.trim();
-      help.textContent=reserved.some(p=>value.startsWith(p)) || /[A-Z]/.test(value)
-        ? t('新建应用请使用小写并避开受限前缀。已有应用请保留原值，按控制台核对。','New apps need lowercase names outside restricted prefixes. Preserve the exact package for an existing app and verify it in the console.')
-        : hint;
-    }
+    if (key==='package') help.textContent=packageNote(control.value.trim()) || hint;
   }
+  // Confirm once per edit, never on every keystroke of a fresh entry.
+  let original=control.value.trim();
+  control.addEventListener('focus',()=>{original=control.value.trim();});
   control.addEventListener(choices[key]?'change':'input',()=>{
-    if (['entity','region'].includes(key) && Object.keys(empty).some(k=>!['entity','region','route'].includes(k) && draft[k]!==empty[k])) {
+    if (control.value===draft[key]) return;
+    if (['entity','region'].includes(key) && hasDetails()) {
       if (!confirm(t('切换地区或主体会清空当前组织、应用和商店资料。继续吗？','Changing region or entity clears this organization, app and listing. Continue?'))) {
         control.value=draft[key];
         return;
       }
       draft={...empty,route:draft.route,region:draft.region,entity:draft.entity};
     }
-    if (key==='appType' && ((control.value==='web' && draft.package) || (control.value!=='web' && draft.terms) || (draft.appType && draft.appId))) {
-      if (!confirm(t('切换应用类型会清除原 App ID 和不适用的字段。继续吗？','Clear the previous App ID and inapplicable fields and switch type?'))) {
-        control.value=draft.appType;
+    const changed=original && control.value.trim()!==original;
+    if (changed && ['organization','developerId'].includes(key) && hasDetails(key)) {
+      if (!confirm(t('仅修正同一组织的资料并保留资质和应用吗？换组织请取消并点“切换组织”。','Correct details for the same organization and keep its status and apps? To switch organizations, cancel and use “Switch organization”.'))) {
+        control.value=draft[key];
         return;
       }
-      draft.appId='';
-      if (control.value==='web') draft.package='';
-      else draft.terms='';
+      original='';
+    }
+    if (changed && key==='appId' && (draft.appName || draft.package || scopedRole() || draft.privacy || draft.agreement || draft.terms)) {
+      if (!confirm(t('仅修正同一应用的 App ID 吗？换应用请取消并点“沿用组织，另起应用草稿”。','Correct the ID for this same app? To switch apps, cancel and use “Reuse organization for another app”.'))) {
+        control.value=draft[key];
+        return;
+      }
+      original='';
+    }
+    const linked=draft.appId || draft.privacy || draft.agreement || draft.terms || (scopedRole() && identified());
+    const incompatible=key==='appType' && control.value==='web' && draft.package;
+    if (incompatible || (changed && linked && ['appType','appName','package'].includes(key))) {
+      if (!confirm(t('变更应用标识会清除 App ID、应用级角色记录和政策网址。切换到 Web 还会清除包名。继续吗？','Changing app identity clears the App ID, app-scoped role and policy links. Switching to Web also clears the package. Continue?'))) {
+        control.value=draft[key];
+        return;
+      }
+      unlinkApp();
+      if (incompatible) draft.package='';
     }
     draft[key]=control.value;
     dirty=true;
@@ -287,11 +336,18 @@ function routes() {
   field('entity',t('组织类型','Organization type'));
 }
 function organization() {
+  const switchOrg=button(t('切换组织','Switch organization'),()=>{
+    if (hasDetails() && !confirm(t('请先保存要保留的草稿。仅保留地区和主体类型，清空组织、资质、角色、应用与商店资料。继续吗？','Save a copy first. Keep the region and entity type only. Clear the organization, status, role, app and listing?'))) return;
+    draft={...empty,route:'existing',region:draft.region,entity:draft.entity};
+    dirty=true;go(1);$('organization').focus();
+  });
+  switchOrg.id='switchOrg';switchOrg.className='wide';
   field('organization',t('组织名称','Organization name'),t('商店默认采用这个名称，先在官网检查是否已存在。','Default store credit. Check for an existing organization first.'),true);
   field('description',t('组织介绍草稿','Organization bio'),t('只写准备公开的介绍。姓名、证件和财务资料请留在官网。','Public description only. Keep identity documents and financial details on PICO.'),true);
   field('role',t('当前组织角色','Current role'));
   field('qualification',t('官网资质状态','Qualification status'),t('手动记录，以控制台为准。','Self-reported. Recheck in the console.'));
   field('developerId',t('开发者 ID（选填）','Developer ID (optional)'),t('从 API 信息核对。保留原始字符，不填 App Secret。','Check API details. Preserve the exact text. Never enter App Secret.'),true);
+  $('fields').append(switchOrg);
 }
 function application() {
   field('appType',t('应用类型','App type'));
@@ -300,8 +356,9 @@ function application() {
     field('package',t('Android 包名','Android package'),t('与最终 APK 的 applicationId 一致。不要沿用样例包名。','Match the final APK applicationId. Replace sample package names.'),true);
   field('appId',t('PICO App ID','PICO App ID'),t('创建应用后由平台分配。保留前导零，不填开发者 ID 或密钥。','Assigned by PICO after creation. Preserve leading zeros. Never use a developer ID or secret.'),true);
   const reuse=button(t('沿用组织，另起应用草稿','Reuse organization for another app'),()=>{
-    if (!confirm(t('保留组织、展示名称、网站和联系邮箱，清除本应用信息和政策网址。请先保存需要保留的内容。','Keep organization, credits, website and email. Clear this app and its policy links. Save any changes you need first.'))) return;
-    for (const k of ['appType','appName','package','appId','privacy','agreement','terms']) draft[k]='';
+    if (!confirm(t('保留组织、展示名称、网站和联系邮箱，清除应用信息、应用级角色记录和政策网址。请先保存需要保留的内容。','Keep organization, credits, website and email. Clear this app, its scoped role and policy links. Save any changes you need first.'))) return;
+    unlinkApp();
+    for (const k of ['appType','appName','package']) draft[k]='';
     dirty=true;go(2);
   });
   reuse.id='reuse';reuse.className='wide';
@@ -343,7 +400,7 @@ function render() {
   label('docs','PICO 官方指南 ↗','PICO documentation ↗');
   const titles=[
     [t('接入','Access'),t('选择接入方式','How are you joining?'),t('按账号注册地区选择，商店分发地区可在发布时另选。','Choose the account region. Store territories are a separate choice.')],
-    [t('组织','Organization'),t('确认发布主体','Confirm the organization'),t('只记录必要信息。切换组织时请新建草稿，避免带入原应用的资料。','Keep only what you need. Start a new draft when switching organizations.')],
+    [t('组织','Organization'),t('确认发布主体','Confirm the organization'),t('同一组织可直接更正资料。换组织请先保存旧草稿，再点“切换组织”。','Edit details for the same organization here. Save your current draft before switching organizations.')],
     [t('应用','App'),t('关联应用','Identify the app'),t('还没创建应用可先留空。一个草稿对应一个组织下的一个应用。','Skip this step until you have an app. Use one draft per organization and app.')],
     [t('商店','Listing'),t('填写商店展示信息','Prepare the store listing'),t('确认这些信息可以公开。隐私政策和开发者网站分开填写。','Confirm the details are public. Keep the privacy policy separate from your website.')]
   ];
@@ -383,15 +440,21 @@ function update() {
   } else if (step===1) {
     title=t('核实主体信息','Check identity details');
     doc='create-organization';
-    if (d.qualification==='pending') advice=t('在「设置 → 组织详细信息」跟踪原申请。先核对回执，无需重提。','Track the existing review in organization details. Do not resubmit while pending.');
+    if (d.qualification==='pending') advice=t('从「开发者信息」或「设置」进入「组织详细信息」，复查「主体资质」。可能会打开旧版新标签页。审核中无需重提。','Open Developer Information or Settings, then Organization Details. Check qualification in the new tab if the legacy console opens. Do not resubmit while pending.');
     else if (d.qualification==='returned') advice=t('查看驳回原因，在原组织内修改认证信息。核实后再提交。','Check the reason and correct the same application before resubmitting.');
-    else if (d.qualification==='approved') advice=t('在官网复核资质。组织基础信息可由有权限的人编辑，认证主体变更请先咨询平台。','Verify approval in the console. Authorized admins can edit basic details. Ask PICO about identity changes.');
-    else if (d.route==='team' || ['app','finance','data'].includes(d.role))
+    else if (d.qualification==='approved') advice=t('官网显示「已认证」即可沿用组织。去「我的应用」检查应用与权限。应用创建、版本审核和上架进度要分别核对。','Reuse the organization once PICO confirms approval. Check My Apps and permissions. App creation, version review and publication each have their own status.');
+    else if (d.route==='team' || scopedRole())
       advice=t('请所有者或组织管理员检查资质并分配应用权限。加入团队无需另建组织。','Ask the owner or org admin to check approval and assign app access. Use the existing team.');
+    else if (d.route==='existing' && d.qualification==='unknown') {
+      advice=t('在原组织的「组织详细信息」中核对「主体资质」，再记录当前状态。若找不到组织，先查账号地区和邀请。','Check qualification in Organization Details for the existing organization. If missing, check the account region and invitations.');
+      if (cn && d.entity==='enterprise') advice+=t(' 另核对公验证。',' Also check corporate account verification.');
+    }
     else if (!cn) advice=t('按所在地要求在官网提交个人身份证明或企业注册证明。确认主体、地区和证件编号后再提交。','Follow regional requirements for individual ID or company registration. Verify the entity, region and document number before submitting.');
     else advice=d.entity==='enterprise'?
       t('确认企业注册地和全称后创建。中国大陆企业需完成主体资质及对公验证。','Confirm registered location and legal name. Mainland enterprises need both entity and corporate account verification.'):
       t('确认国籍和姓名后创建个人组织，这些字段创建后锁定。选择主体资质，按官网提示完成个人认证。','Verify nationality and name before creating an individual organization. Those fields lock. Complete individual verification on PICO.');
+    if (cn && d.route==='new' && d.qualification==='unknown' && !scopedRole())
+      advice+=t(' 若显示「暂无组织」，先查地区和邀请。确需创建且无入口时，可尝试「返回旧版 → 创建组织」。',' If no organization appears, check the region and invitations first. If needed, look for Create Organization in the legacy console.');
   } else if (step===2) {
     title=web?t('核对 Web 权限','Check Web access'):t('核对应用身份','Confirm app identity');
     doc=web?'app-publish-first-version-web':'create-app';
@@ -406,19 +469,20 @@ function update() {
   $('action').textContent=title;
   $('advice').textContent=advice;
   $('docs').href='https://developer.picoxr.com/'+(en?'':'zh/')+'document/distribute/'+doc+'/';
-  const present=k=>!!d[k].trim() && !problem(k,d[k].trim());
+  const valid=k=>!problem(k,d[k]);
+  const present=k=>!!d[k].trim() && valid(k);
   const credits=['developer','publisher'].every(k=>{
     const value=d[k].trim()||d.organization.trim();
-    return value && !problem(k,value);
+    return value && valid(k) && !problem(k,value);
   });
   const rows=[
-    [1,present('organization'),t('组织名称','Organization name')],
+    [1,present('organization') && valid('description') && valid('developerId'),t('组织资料','Organization details')],
     [1,d.qualification==='approved',t('资质通过记录','Recorded approval')],
     [1,editor,t('可编辑版本的角色','Release editor role')],
-    [2,present('appName') && !!d.appType && (web||present('package')),t('应用名称、类型与标识','App name, type and identifier')],
+    [2,identified(),t('应用名称、类型与标识','App name, type and identifier')],
     [2,present('appId'),t('平台分配的 App ID','Assigned App ID')],
-    [3,credits && present('email'),t('开发者、发行商和联系邮箱','Credits and contact email')],
-    [3,present('privacy'),t('隐私政策网址','Privacy policy URL')]
+    [3,credits && present('email') && valid('website'),t('开发者、发行商和联系方式','Credits and contact details')],
+    [3,present('privacy') && valid('terms') && valid('agreement'),t('隐私政策及协议网址','Privacy and agreement URLs')]
   ];
   $('checks').replaceChildren();
   for (const [index,ok,text] of rows) {
@@ -436,7 +500,7 @@ function save() {
   try { data=normalize(draft); }
   catch {
     const groups=[[],['organization','description','developerId'],['appName','package','appId'],['developer','publisher','email',...urls]];
-    const issue=groups.flat().find(k=>problem(k,draft[k].trim()));
+    const issue=groups.flat().find(k=>problem(k,draft[k]));
     if (issue) { go(groups.findIndex(g=>g.includes(issue))); $(issue).focus(); }
     feedback(t('请先修正输入格式。暂时没有的信息可以留空。','Check input formats. Unknown details can stay empty.'),true);
     return;
@@ -459,16 +523,17 @@ $('reset').onclick=()=>{if (discard()) {draft={...empty};dirty=false;go(0);}};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
   const file=$('file').files[0];
-  $('file').value='';
   if (!file) return;
   try {
     if (file.size>32768) throw Error();
-    const data=normalize(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())));
+    const data=parseDraft(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
     if (!discard()) return;
     draft=data;dirty=false;go(0);
     feedback(t('已在本机打开草稿。请复核组织和应用，官网状态需另行确认。','Opened locally. Check the organization and app. Verify status separately on PICO.'));
   } catch {
     feedback(t('无法导入。请使用本工具的 UTF-8 JSON 草稿（最多 32 KB），检查字段和格式。','Import failed. Use this tool’s UTF-8 JSON draft (up to 32 KB) and check its fields.'),true);
+  } finally {
+    $('file').value='';
   }
 };
 $('back').onclick=()=>go(step-1);

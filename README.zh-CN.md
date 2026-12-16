@@ -40,7 +40,7 @@ open ".agents/skills/pico-space-pro-dev/assets/developer.html"
 Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
 ```
 
-用“保存草稿”下载明文 JSON，保存在仓库外。下次用“导入草稿”接着填。工具不会代你登录、创建组织或上传资料。身份认证、协议确认、邮箱绑定和提交由本人在官网完成。已有开发者还可用 `--developer-profile` 检查 APK 包名和可选的 `pvr.app.id`。详见[开发者与组织接入](references/developer.md)。
+将明文 JSON 保存在仓库外。认证通过后导入草稿，选“已有开发者账号”，按控制台记录状态。“切换组织”会清空原组织资料。“沿用组织，另起应用草稿”会保留组织和联系方式，清空原应用标识、应用级角色记录和政策网址。助手可离线使用。登录、实名、协议确认、邮箱绑定和提交由本人在官网完成。详见[开发者与组织接入](references/developer.md)。
 
 > $pico-space-pro-dev 我已有 PICO 个人组织，要在 Windows 上接手现有空间应用。帮我检查本机开发者草稿和 APK 的关联，不输出 ID 或邮箱，不新建应用。
 
@@ -149,6 +149,8 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 ```
 
 [脚本](scripts/inspect_apk.py)只读一个本地 APK，输出 JSON，包含 SHA-256、版本和 SDK 信息、启动声明、申请权限、原生库目录及选定的 PICO 元数据。不会安装应用、连接头显或上传文件。
+
+加 `--developer-profile FILE` 比对包名和可选的 `pvr.app.id`，不打印 ID。送审前可加 `--check-release-basics` 检查调试模式、本技能的示例包名和实验标记。更新时再加 `--current-version-code 42`，把 `42` 换成同渠道当前在架版本号，新版本号须更大。签名和[商店要求](references/release-and-pxrc.md)另行核对。
 
 | 退出码 | 含义 |
 |---|---|
