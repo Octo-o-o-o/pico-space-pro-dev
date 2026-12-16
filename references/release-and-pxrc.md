@@ -4,12 +4,14 @@
 
 每项记录 `条款 | 适用理由 | 版本与条件 | 实测/证据 | 结果 | 下一步`。结果可用 `PASS`、`FAIL`、`NOT_RUN`、`UNKNOWN`、`N/A`。不适用要说明原因。代码检查、真机测试和平台审核各自记录。
 
+先核对[账号、组织资质、团队角色与开发者信息](developer.md)，再选应用和版本。新版[创建应用](https://developer.picoxr.com/zh/document/distribute/create-app/)指南将管理用名称、类型及非 Web 包名列为创建后不可改。存量应用优先沿用已有记录和签名，版本展示名称另核。正式提交可能按已选配置直接上架。
+
 ## Android、Spatial 与 OpenXR 产物
 
 对照[发布准备](https://developer.picoxr.com/zh/document/distribute/app-publish-prepare/)和[非 Web 首发指南](https://developer.picoxr.com/zh/document/distribute/app-publish-first-version/)，检查**计划送审的那个包**。
 
 - [成品清单和签名](verification.md)　确认应用身份、包名、版本、渠道、签名连续性、入口和目标设备。首次上传前确定包名，避开保留前缀。官方对首发前更名有不同说明，勿依赖上传后修改。包内若声明 `pvr.app.id`，应与目标应用一致。
-- **更新**　建议 `versionCode` 严格递增，满足准备页与上传页较宽松的“≥”两种口径。驳回修复重提可沿用原版本号，核对控制台。`versionName` 作展示。检查同渠道重复包和签名变更。debug 产物与正式签名包分开处理。
+- **更新**　[新版控制台更新日志](https://developer.picoxr.com/zh/document/distribute/new-console-release-notes/)自 0.5.12 起要求更新包的 `versionCode` 大于当前在架版本。驳回后修改原申请时，另核控制台提示。`versionName` 作展示。检查同渠道重复包和签名变更。debug 产物与正式签名包分开处理。
 - **设备与 ABI**　R1002 要求 64 位。核对原生库和目标设备 ABI，不能仅据此推出 arm64 是唯一合法 ABI。无原生库时不能因空列表判失败。按当前消费者商店上传页，包含 PICO 4 / Neo3 系列时 `minSdk` ≤29，仅 PICO 4 Ultra 时 ≤34。Kotlin Spatial 的 ≥35 基线应单独规划 Swan 版本。
 - **包体**　R1003 和上传页写 APK ≤4 GB，准备页写 ≤3 GB。可先按 3 GB 做工程预算，再核实际渠道限制。资源包另查数量、大小与加载路径。
 - **空间与 XR**　按[实验接口规则](routes.md)核验调用与标记。若包含 `IMMERSIVE_HMD`，核对 `pvr.sdk.version` 或 `pxr.sdk.version_code`。面向 Swan 且含美国地区时，当前上传页列 Unity 为 0.13.1、Unreal 为 0.13.2，或相应 version code ≥6000。按真实 SDK 产物核对，不手改数字冒充版本。

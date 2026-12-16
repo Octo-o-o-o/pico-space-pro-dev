@@ -93,6 +93,61 @@ class InspectorTests(unittest.TestCase):
             code = apk.main([str(self.path), *args])
         return code, output.getvalue(), errors.getvalue()
 
+    def draft(self, **updates):
+        data = dict(schema=apk.PROFILE_SCHEMA, appType="spatial", package="org.example.app",
+                    appId="00012345678901234567", email="support@example.invalid")
+        data.update(updates)
+        path = self.path.parent / "本机 资料.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return ("--developer-profile", str(path))
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_profile_match_is_exact_and_private(self, run):
+        node = '<meta-data a:name="pvr.app.id" a:value="00012345678901234567"/>'
+        run.return_value.stdout = manifest(node)
+        for expected, code in (("00012345678901234567", 0), ("12345678901234567", 1), ("", 3)):
+            status, output, err = self.run_cli(*self.draft(appId=expected), "--expect-sdk", "6.3.4")
+            self.assertEqual((status, err), (code, ""))
+            self.assertNotIn("12345678901234567", output)
+            self.assertNotIn("@example", output)
+            checks = json.loads(output)["checks"]
+            self.assertEqual(checks["profile_package"]["status"], "MATCH")
+            self.assertEqual(checks["spatial_sdk"]["status"], "MATCH")
+            self.assertEqual(checks["pvr.app.id"]["status"], {0:"MATCH", 1:"MISMATCH", 3:"UNKNOWN"}[code])
+        self.assertNotIn("12345678901234567", self.run_cli()[1])
+        self.assertEqual(self.run_cli(*self.draft(), "--require-app-id")[0], 0)
+        self.assertEqual(self.run_cli(*self.draft(package="org.another.app", appId=""))[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_missing_id_and_incomplete_manifest(self, run):
+        args = self.draft()
+        run.return_value.stdout = manifest()
+        code, out, _ = self.run_cli(*args)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["checks"]["pvr.app.id"], {"status": "NOT_DECLARED"})
+        self.assertEqual(self.run_cli(*args, "--require-app-id")[0], 1)
+        node = '<meta-data a:name="pvr.app.id" a:value="12345"/>'
+        for xml in (manifest(node * 2), manifest(f"<activity>{node}</activity>"),
+                    manifest(node.replace("12345", "@string/app_id")),
+                    manifest(node.replace("a:value", "a:resource")),
+                    manifest().replace(b"<manifest ", b'<manifest split="en" ')):
+            run.return_value.stdout = xml
+            self.assertEqual(self.run_cli(*args, "--require-app-id")[0], 3)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_invalid_profiles_are_local_errors(self, run):
+        for bad in (dict(appId=12345), dict(package=""), dict(appType="web"), dict(schema="v2"),
+                    dict(appId="secret@example.invalid"), dict(email="a" * 33000)):
+            code, out, err = self.run_cli(*self.draft(**bad))
+            self.assertEqual((code, out), (2, ""))
+            self.assertNotIn("@example", err)
+        self.assertEqual(self.run_cli(*self.draft(appId=""), "--require-app-id")[0], 2)
+        path = Path(self.draft()[1])
+        for raw in (b"null", b"{", b"\xff", b'{"package":"x","package":"y"}'):
+            path.write_bytes(raw)
+            self.assertEqual(self.run_cli("--developer-profile", str(path))[0], 2)
+        run.assert_not_called()
+
     @patch("scripts.inspect_apk.subprocess.run")
     def test_strict_and_normal_exit_codes(self, run):
         run.return_value.stdout = manifest(FLAG_ZERO)

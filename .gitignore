@@ -32,5 +32,6 @@ local.properties
 *.pem
 *.key
 pico_authentication.json
+pico-developer.private*.json
 keystore.properties
 signing.properties

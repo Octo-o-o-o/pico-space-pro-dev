@@ -13,16 +13,17 @@ APK="/path/to/app.apk"
 python3 -B scripts/inspect_apk.py --fail-on-experimental "$APK"
 ```
 
-[脚本](../scripts/inspect_apk.py)输出 JSON，包含 SHA-256、字节数、包名、清单中的版本与 API、debuggable、启动声明、权限名、原生库目录、选定的 PICO 元数据及作用域。默认只报告事实。按本次目标选用下列参数，检查 JSON 的 `checks`。每项分别给出 `expected`、`observed` 以及 `MATCH`、`MISMATCH` 或 `UNKNOWN`。
+[脚本](../scripts/inspect_apk.py)输出 JSON，包含 SHA-256、字节数、包名、清单中的版本与 API、debuggable、启动声明、权限名、原生库目录、选定的 PICO 元数据及作用域。默认只报告事实。按本次目标选用下列参数，检查 JSON 的 `checks`。比较项通常给出 `expected`、`observed` 和 `status`，开发者资料比对只给状态。
 
 | 参数 | 能回答什么 |
 |---|---|
 | `--expect-package ID`、`--expect-sha256 HEX` | 当前文件的包名和摘要是否与事先记录的一致 |
+| `--developer-profile FILE` | 对照[开发者草稿](developer.md)核对包名和包内声明的 `pvr.app.id`。整包无此键时 `NOT_DECLARED`，不计为匹配或失败。对要求声明该键的集成加 `--require-app-id` |
 | `--expect-sdk 6.3.4` | Application 的 `pico.spatial.sdk_version_string` 是否精确匹配。缺失、冲突、引用资源或有分包线索时为未知 |
 | `--pico-os 6.3` | 给定 OS 6 主次版本是否覆盖 Kotlin Spatial SDK 6 的最低主次版本。该项的 `expected` 为给定系统，`observed` 为 SDK 下限。不核实设备、其他引擎或实际运行 |
 | `--fail-on-experimental` | 是否未发现实验键。含键即不符，即使值为零或键出现于非应用作用域。分包有线索但本包无键时为未知 |
 
-- `0` 表示未要求比对时读取成功，或指定项全部匹配。`1` 表示至少一项不符，优先于未知。`3` 表示没有明确不符但至少一项未知。非应用作用域的 `pico.spatial.use_experimental_api` 不能当作有效 opt-in。
+- `0` 表示读取成功且没有不符或未知，可能含未声明的可选键。`1` 表示至少一项不符，优先于未知。`3` 表示没有明确不符但至少一项未知。非应用作用域的 `pico.spatial.use_experimental_api` 不能当作有效 opt-in。
 - `2` 表示输入、工具或读取异常。先核实路径、JDK、工具版本和包体类型。错误或没有输出时结论为未知。
 - `null` 表示清单未取到该字段，资源引用按原样显示。空 `native_lib_dirs` 只表示未见 `lib/<abi>/*.so`，不检查 ELF 内容。启动声明不等于 Activity 可成功启动。`split_hint` 检查分包名、类型、依赖和必需标记等线索。布尔资源未解析时保守处理。即使没有线索，也要根据分发方式确认是否拿齐同一安装集。不能据此判定调用了哪些 API、签名可信、可上架或已在设备运行。
 

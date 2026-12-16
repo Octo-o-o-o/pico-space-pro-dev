@@ -14,9 +14,11 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAG = "pico.spatial.use_experimental_api"
+TEST_ID = "1234567890123456789"
 ZERO_OVERLAY = f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <meta-data android:name="{FLAG}" android:value="0"/>
+        <meta-data android:name="pvr.app.id" android:value="{TEST_ID}"/>
     </application>
 </manifest>
 """
@@ -48,12 +50,19 @@ def verify(apk, analyzer, sdk, marker, has_model):
     sha = file_digest(apk)
     args = ["--expect-sdk", sdk, "--expect-package", package, "--expect-sha256", sha,
             "--pico-os", sdk.rsplit(".", 1)[0]]
-    result = subprocess.run(command + [analyzer] + args, stdout=subprocess.PIPE, timeout=120)
+    profile = apk.parent / "test profile.json"
+    profile.write_text(json.dumps({"schema": "pico-developer/v1", "appType": "spatial",
+                                   "package": package, "appId": TEST_ID}), encoding="utf-8")
+    result = subprocess.run(command + [analyzer] + args + ["--developer-profile", str(profile)],
+                            stdout=subprocess.PIPE, timeout=120)
     expected_exit = int(marker is not None)
     if result.returncode != expected_exit:
         raise RuntimeError(f"{sdk}: expected exit {expected_exit}, got {result.returncode}")
     data = json.loads(result.stdout)
-    for field in ("os_floor", "spatial_sdk", "package", "sha256"):
+    expected_id = "MATCH" if marker == "0" else "NOT_DECLARED"
+    if data["checks"]["pvr.app.id"]["status"] != expected_id or TEST_ID.encode() in result.stdout:
+        raise RuntimeError("Incorrect or unredacted PICO App ID comparison")
+    for field in ("os_floor", "spatial_sdk", "package", "sha256", "profile_package"):
         if data["checks"][field]["status"] != "MATCH":
             raise RuntimeError(f"Failed comparison for {field}")
     metadata = data["pico_metadata"]
@@ -85,7 +94,7 @@ def verify(apk, analyzer, sdk, marker, has_model):
                              capture_output=True, timeout=10)
     if missing.returncode != 2 or missing.stdout:
         raise RuntimeError("A missing apkanalyzer must exit 2 without reporting APK facts.")
-    print(json.dumps({"sdk": sdk, "marker": marker, "strict_exit": result.returncode,
+    print(json.dumps({"sdk": sdk, "marker": marker, "app_id": expected_id, "strict_exit": result.returncode,
                       "missing_tool_exit": missing.returncode, "sha256": sha}), flush=True)
     return sha
 

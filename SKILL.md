@@ -1,7 +1,7 @@
 ---
 name: pico-space-pro-dev
 license: MIT
-description: "Develop, debug, review or validate PICO Space Pro (Swan) and PICO OS 6 apps. Use for PICO Spatial SDK, SpatialUI, SpatialML, PICO Emulator, PICO WebXR or WebSpatial, Unity/Unreal/OpenXR on Swan, APK compatibility and PXRC preflight. 适用于 PICO 空间应用选型、开发、迁移、构建、模拟器运行、真机联调和上架预审。普通 Android、通用 XR 或仅 OS 5 的任务不默认启用。"
+description: "Develop, debug, review or validate PICO Space Pro (Swan) and PICO OS 6 apps. Use for PICO Spatial SDK, SpatialUI, SpatialML, PICO Emulator, PICO WebXR or WebSpatial, Unity/Unreal/OpenXR on Swan, APK compatibility, PICO developer registration, organizations, store profiles and PXRC preflight. 适用于 PICO 空间应用选型、开发、迁移、构建、模拟器运行、真机联调、申请开发者、组织认证、团队接入、添加开发者信息和上架预审。普通 Android、通用 XR 或仅 OS 5 的任务不默认启用。"
 ---
 
 # PICO Space Pro · PICO OS 6
@@ -20,6 +20,7 @@ description: "Develop, debug, review or validate PICO Space Pro (Swan) and PICO 
 | 追踪权限、空间数据、SpatialML、模拟器覆盖范围 | [感知与隐私](references/capabilities.md) |
 | WebXR、WebSpatial、Unity、Unreal、Native OpenXR | [Web 与引擎](references/web-and-engines.md) |
 | APK 检查、ADB 选机、复现与分层验证 | [构建产物与设备验证](references/verification.md) |
+| 申请 PICO 开发者、复用组织、加入团队、补开发者资料、核对 App ID | [开发者与组织接入](references/developer.md) |
 | PXRC、分层图标、消费者商店、Web 应用提交流程 | [发布预审](references/release-and-pxrc.md) |
 
 ## 工作约定

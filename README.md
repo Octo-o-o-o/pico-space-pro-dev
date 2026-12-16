@@ -15,9 +15,32 @@ mkdir -p .agents/skills
 git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pico-space-pro-dev
 ```
 
+On Windows, you can use PowerShell from the project root.
+
+```powershell
+New-Item -ItemType Directory -Force -Path ".\.agents\skills" | Out-Null
+git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git ".\.agents\skills\pico-space-pro-dev"
+```
+
 The repository root is the skill directory. Keep `SKILL.md` directly inside `.agents/skills/pico-space-pro-dev/`. If the directory already exists, check its origin and local changes before updating. To share it through a parent repository, use a submodule or vendor a reviewed snapshot with its license and without the inner `.git` directory. Avoid duplicate installations.
 
 Open the project in [Codex](https://developers.openai.com/codex/skills/). Check the skills menu or type `$pico-space-pro-dev`. Restart the session if discovery has not refreshed. Other compatible clients may use a different skills directory. No PICO account, global CLI installation, Android SDK or headset is required to read the guides.
+
+## Register or connect an existing developer account
+
+The PICO Store accepts individual and enterprise developers. Publishing requires an account, an approved organization and appropriate app access. Open the local [bilingual developer assistant](assets/developer.html) for initial registration, an existing account or a team invitation. Double-click the downloaded HTML file or run the macOS or Windows command below from your project root. No installation is required for the editor.
+
+```sh
+open ".agents/skills/pico-space-pro-dev/assets/developer.html"
+```
+
+```powershell
+Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
+```
+
+Save a plain-text JSON draft outside Git. Import it to continue or reuse the organization for a different app. The tool has no automatic sign-in, registration or upload. Complete identity checks, agreements, email verification and submission on PICO. Use `--developer-profile` to compare the APK package and optional `pvr.app.id`. See the [developer guide](references/developer.md).
+
+> $pico-space-pro-dev I have an individual PICO organization. Compare an existing Spatial APK with my local draft on Windows. Keep the IDs and email private and leave the console unchanged.
 
 ## Try it
 
@@ -112,6 +135,7 @@ Open `http://127.0.0.1:18765/` in a browser on this computer. Press Ctrl+C in th
 | WebXR, WebSpatial, Unity, Unreal, OpenXR | [Web and engines](references/web-and-engines.md) |
 | Install an emulator, check input and capture spatial screenshots | [PICO Emulator](references/emulator.md) |
 | APK facts, target selection, device evidence | [Verification](references/verification.md) |
+| Account registration, qualification, access, developer profiles and App ID | [Developer onboarding](references/developer.md) |
 | Layered icons, Web distribution, store criteria | [PXRC preflight](references/release-and-pxrc.md) |
 
 ## Optional local APK inspection
@@ -126,7 +150,7 @@ The [script](scripts/inspect_apk.py) reads one local APK. Its JSON includes a SH
 
 | Exit | Meaning |
 |---|---|
-| 0 | Read successfully with no comparisons requested, or all requested checks matched |
+| 0 | Read successfully with no mismatch or unknown. Optional keys may be absent |
 | 1 | A comparison failed, including presence of `pico.spatial.use_experimental_api` in strict mode even if set to zero |
 | 2 | Check the input, command-line tools, JDK or manifest. No conclusion is available |
 | 3 | No mismatch was established, but at least one requested check is unknown |

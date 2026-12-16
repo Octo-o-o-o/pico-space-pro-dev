@@ -15,9 +15,32 @@ mkdir -p .agents/skills
 git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pico-space-pro-dev
 ```
 
+Windows 用户也可以在项目根目录使用 PowerShell 安装。
+
+```powershell
+New-Item -ItemType Directory -Force -Path ".\.agents\skills" | Out-Null
+git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git ".\.agents\skills\pico-space-pro-dev"
+```
+
 仓库根目录就是技能目录，安装后应直接看到 `.agents/skills/pico-space-pro-dev/SKILL.md`。目录已存在时先核对来源和未提交修改。若要纳入父仓库，可选 Git 子模块，或复制带许可证的已审查版本，复制时去掉内层 `.git`。同一项目避免重复安装。
 
 在 [Codex](https://developers.openai.com/codex/skills/) 中打开项目，查看技能菜单或输入 `$pico-space-pro-dev`。未刷新时重开会话。其他兼容客户端按各自的技能目录放置。查阅指南无需 PICO 账号、全局 CLI、Android SDK 或头显。
+
+## 申请开发者或接入已有组织
+
+PICO 商店支持个人和企业。上架要有开发者账号、通过资质认证的组织及对应应用权限。打开本地[中英文开发者助手](assets/developer.html)，选择首次申请、已有账号或加入团队。可直接双击下载的完整 HTML，也可在项目根目录执行下方 macOS 或 Windows 命令。无需安装依赖。
+
+```sh
+open ".agents/skills/pico-space-pro-dev/assets/developer.html"
+```
+
+```powershell
+Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
+```
+
+用“保存草稿”下载明文 JSON，保存在仓库外。下次用“导入草稿”接着填。工具不会代你登录、创建组织或上传资料。身份认证、协议确认、邮箱绑定和提交由本人在官网完成。已有开发者还可用 `--developer-profile` 检查 APK 包名和可选的 `pvr.app.id`。详见[开发者与组织接入](references/developer.md)。
+
+> $pico-space-pro-dev 我已有 PICO 个人组织，要在 Windows 上接手现有空间应用。帮我检查本机开发者草稿和 APK 的关联，不输出 ID 或邮箱，不新建应用。
 
 ## 试着问三个问题
 
@@ -112,6 +135,7 @@ python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
 | WebXR、WebSpatial、Unity、Unreal、OpenXR | [Web 与引擎](references/web-and-engines.md) |
 | 安装模拟器、验证输入、截取空间画面 | [PICO Emulator](references/emulator.md) |
 | APK 回读、ADB 选机、验证证据 | [产物与设备验证](references/verification.md) |
+| 账号申请、主体认证、团队成员、开发者资料和 App ID | [开发者与组织接入](references/developer.md) |
 | 分层图标、Web 发布、商店检查项 | [PXRC 预审](references/release-and-pxrc.md) |
 
 ## 可选的本地 APK 检查
@@ -126,7 +150,7 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | 未指定比对时读取成功，或所有指定项均匹配 |
+| 0 | 读取成功，无不符或未知。可选键可能未声明 |
 | 1 | 存在明确不符，包括严格模式发现 `pico.spatial.use_experimental_api` 键，值为零也计入 |
 | 2 | 输入、命令行工具、JDK 或清单读取异常，无法下结论 |
 | 3 | 没有明确不符，但至少一项证据不足 |

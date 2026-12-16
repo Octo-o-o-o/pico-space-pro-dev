@@ -17,6 +17,54 @@ FIELDS = {
     FLAG, "pico.spatial.isspatial", "pico.spatial.sdk_version_string",
     "pvr.sdk.version", "pxr.sdk.version_code", "pvr.sdk.version_code",
 }
+PROFILE_SCHEMA = "pico-developer/v1"
+APP_ID = "pvr.app.id"
+ID_PATTERN = r"[A-Za-z0-9_-]{1,128}"
+
+
+def developer_target(path):
+    """Read only the APK comparison target. Never include profile data in diagnostics."""
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError()
+        return fields
+
+    try:
+        if not path.is_file():
+            raise ValueError()
+        with path.open("rb") as source:
+            data = source.read(32769)
+        if len(data) > 32768:
+            raise ValueError()
+        profile = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+        if (not isinstance(profile, dict) or profile.get("schema") != PROFILE_SCHEMA
+                or profile.get("appType") not in ("spatial", "android", "openxr")):
+            raise ValueError()
+        package, app_id = profile.get("package"), profile.get("appId")
+        if (not isinstance(package, str)
+                or not re.fullmatch(r"[A-Za-z]\w*(?:\.[A-Za-z]\w*)+", package, re.ASCII)
+                or not isinstance(app_id, str) or (app_id and not re.fullmatch(ID_PATTERN, app_id))):
+            raise ValueError()
+    except (OSError, ValueError, RecursionError):
+        raise ValueError("Use a local developer draft with an Android/Spatial/OpenXR type, "
+                         "package name and a text App ID (blank allowed).") from None
+    return package, app_id
+
+
+def app_id_check(root, app, split, expected, required):
+    """Do not put the manifest ID or the expected ID into the JSON report."""
+    tags = [node for node in root.iter("meta-data") if node.get(ANDROID + "name") == APP_ID]
+    if split:
+        return "UNKNOWN"
+    if not tags:
+        return "MISMATCH" if required else "NOT_DECLARED"
+    if len(tags) != 1 or tags[0] not in app.findall("meta-data") or not expected:
+        return "UNKNOWN"
+    actual = tags[0].get(ANDROID + "value", "")
+    if ANDROID + "resource" in tags[0].attrib or not re.fullmatch(ID_PATTERN, actual):
+        return "UNKNOWN"
+    return "MATCH" if actual == expected else "MISMATCH"
 
 
 def has_split_hint(root, app):
@@ -35,7 +83,7 @@ def has_split_hint(root, app):
     )
 
 
-def manifest_facts(xml):
+def manifest_facts(xml, target=None, require_id=False):
     """Parse apkanalyzer's XML, including metadata outside the application scope."""
     root = ET.fromstring(xml)
     app = root.find("application")
@@ -64,7 +112,7 @@ def manifest_facts(xml):
         if node.tag in {"uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"}
         and node.get(ANDROID + "name")
     }
-    return {
+    result = {
         "package": root.get("package"),
         "split": root.get("split"),
         "split_hint": has_split_hint(root, app),
@@ -78,9 +126,15 @@ def manifest_facts(xml):
         "pico_metadata": metadata,
         "experimental_flag_present": any(row["name"] == FLAG for row in metadata),
     }
+    if target is not None:
+        result["checks"] = {
+            "profile_package": {"status": "MATCH" if result["package"] == target[0] else "MISMATCH"},
+            "pvr.app.id": {"status": app_id_check(root, app, result["split_hint"], target[1], require_id)},
+        }
+    return result
 
 
-def inspect(apk, analyzer):
+def inspect(apk, analyzer, target=None, require_id=False):
     apk = apk.resolve(strict=True)
     before = apk.stat()
     with zipfile.ZipFile(apk) as archive:
@@ -93,7 +147,7 @@ def inspect(apk, analyzer):
     proc = subprocess.run(
         [analyzer, "manifest", "print", str(apk)], capture_output=True, timeout=90, check=True
     )
-    result = manifest_facts(proc.stdout)
+    result = manifest_facts(proc.stdout, target, require_id)
     digest = hashlib.sha256()
     with apk.open("rb") as src:
         for chunk in iter(lambda: src.read(1024 * 1024), b""):
@@ -109,7 +163,7 @@ def inspect(apk, analyzer):
 
 def compare(report, args):
     """Check only the requested constraints. Unknown evidence is never a match."""
-    checks = {}
+    checks = report.get("checks", {})
 
     def check(key, want, actual, ok=None):
         same = (actual == want) if ok is None else ok
@@ -157,7 +211,11 @@ def main(argv=None):
     parser.add_argument("--apkanalyzer", default="apkanalyzer", help="Android SDK apkanalyzer executable")
     parser.add_argument("--fail-on-experimental", action="store_true",
                         help="Exit 1 if the PICO experimental metadata key is present, even if zero")
-    parser.add_argument("--expect-package", help="Exact application ID")
+    parser.add_argument("--expect-package", help="Exact Android applicationId (package name)")
+    parser.add_argument("--developer-profile", type=Path, metavar="DRAFT",
+                        help="Compare the package and any pvr.app.id with a local developer JSON draft")
+    parser.add_argument("--require-app-id", action="store_true",
+                        help="With --developer-profile, also fail on missing pvr.app.id (Platform Service)")
     parser.add_argument("--expect-sha256", help="SHA-256 of the intended APK")
     parser.add_argument("--expect-sdk", help="Expected Kotlin Spatial SDK, e.g. 6.3.4")
     parser.add_argument("--pico-os", help="Compare the OS 6 major.minor with the packaged SDK floor")
@@ -170,8 +228,18 @@ def main(argv=None):
         parser.error("--pico-os requires a PICO OS 6 version, e.g. 6.2 or 6.3.1")
     if args.expect_package is not None and not args.expect_package.strip():
         parser.error("--expect-package cannot be empty")
+    if args.require_app_id and args.developer_profile is None:
+        parser.error("--require-app-id needs --developer-profile")
+    target = None
+    if args.developer_profile:
+        try:
+            target = developer_target(args.developer_profile)
+        except ValueError as exc:
+            return error(str(exc))
+        if args.require_app_id and not target[1]:
+            return error("Add the assigned App ID to the local developer draft first.")
     try:
-        report = inspect(args.apk, args.apkanalyzer)
+        report = inspect(args.apk, args.apkanalyzer, target, args.require_app_id)
     except subprocess.TimeoutExpired:
         return error("apkanalyzer timed out.")
     except subprocess.CalledProcessError as exc:

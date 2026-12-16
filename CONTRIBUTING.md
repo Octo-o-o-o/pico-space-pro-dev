@@ -61,6 +61,18 @@ node tests/browser.cjs webkit
 
 在现有 Node.js、Playwright 和对应浏览器环境中运行。页面请求在本地拦截。测试用模拟会话检查窄屏回退、拒权、姿态丢失、双视口 WebGL 绘制与变色、退出重入。真实设备的视图数量、实际输入、画面与舒适度另测。
 
+## Developer profile checks · 开发者资料验证
+
+Open the [local assistant](assets/developer.html) with a fresh profile. Use synthetic names and non-routable sample contact details. Exercise import and export, regional and organization changes, preserving a legacy package and starting a second app. The optional [browser test](tests/developer.cjs) blocks external requests. Run one command per installed browser on Windows or macOS.
+
+```sh
+node tests/developer.cjs chromium
+node tests/developer.cjs msedge
+node tests/developer.cjs webkit
+```
+
+用虚构资料验证中英文导入导出、地区与主体切换、沿用已有组织和异常文件。浏览器和操作系统各自记录。原生集成测试在临时的实验键为零的变体中加入合成 App ID，核对 `MATCH` 及输出脱敏。其他整包应报告 `NOT_DECLARED`。无需登录或上传 APK。
+
 ## Manual scenarios · 人工复核
 
 Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last three prompts without a prefix to check for over-triggering.
@@ -77,6 +89,8 @@ Check that the skill appears in the project menu and is absent from an unrelated
 | My PICO Space Pro shows an empty GLB scene. The process is running. | Check assets, load, entity, coordinates, clipping and rendering separately. |
 | PICO 模拟器能打开 HTTP 网页，WebXR 就验收了吗？ | 单独验证安全上下文、用户激活、会话、分眼、输入与退出 |
 | Review PICO Swan Web App eligibility only. | Check the organization, site scope and distribution rules. Do not publish or upload. |
+| PICO 个人上架是否需要注册公司？已有团队发过邀请 | 个人可以申请。先检查账号地区、组织与应用权限，避免重复创建 |
+| Prepare a PICO store profile for our other app on Windows | Reuse the organization, reset identifiers and policy links, verify the assigned app and keep the draft private. |
 | How do I render a generic XR model? | Avoid assuming PICO hardware or SDKs. |
 | 只讨论 PICO OS 5 的老项目 | 不自动应用 OS 6 的版本矩阵和权限要求 |
 | 给普通手机 Android 应用改文案 | 无 PICO 目标时不主动套用空间开发流程 |
