@@ -1,0 +1,81 @@
+# PICO Space Pro Dev
+
+**English** · [简体中文](README.zh-CN.md) · [MIT](LICENSE)
+
+An independent [Agent Skill](https://agentskills.io/specification) for building and reviewing apps on **PICO Space Pro (Swan) and PICO OS 6**. It helps a coding agent choose a runtime, check which SDK a headset can run, diagnose spatial scenes and separate APK evidence from results that require a wearer.
+
+The [entry point](SKILL.md) routes each task to a short guide. The guides are written in Simplified Chinese. You can ask in English or Chinese. The agent is instructed to respond in your language.
+
+## Install in one project
+
+From the root of the project you want to work on, with Git installed, run the following once in a POSIX shell.
+
+```sh
+mkdir -p .agents/skills
+git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pico-space-pro-dev
+```
+
+The repository root is the skill directory. Keep `SKILL.md` directly inside `.agents/skills/pico-space-pro-dev/`. If the directory already exists, check its origin and local changes before updating. To share it through a parent repository, use a submodule or vendor a reviewed snapshot with its license and without the inner `.git` directory. Avoid duplicate installations.
+
+Open the project in [Codex](https://developers.openai.com/codex/skills/). Check the skills menu or type `$pico-space-pro-dev`. Restart the session if discovery has not refreshed. Other compatible clients may use a different skills directory. No PICO account, global CLI installation, Android SDK or headset is required to read the guides.
+
+## Try it
+
+> $pico-space-pro-dev My headset runs OS 6.2. The project uses Spatial SDK 6.3.4. Can I run this build? Check compatibility only. Leave the device unchanged.
+
+The SDK is too new for that runtime. An agent should check the resolved dependencies and packaged SDK version before suggesting a separate 6.2 build. Before store submission, check for experimental APIs separately.
+
+> $pico-space-pro-dev A GLB loads successfully but the window looks empty. Help me isolate the cause. I only have an emulator.
+
+Expect a sequence covering the packaged asset, entity lifetime, parent transform, bounds, lighting and visibility. The model being in memory does not establish that it is visible.
+
+> $pico-space-pro-dev Review my WebXR demo. Separate the desktop fallback, headset session, per-eye drawing, selection and wearer feedback.
+
+## Guides
+
+| Task | Guide |
+|---|---|
+| Select a stack, migrate an Android app, verify versions | [Routes and Kotlin build](references/routes.md) |
+| Windows, Stage, lifecycle, coordinates, gestures | [Architecture and UX](references/architecture-and-ux.md) |
+| GLB, 3DGS, ECS ownership, frame time | [Performance and resources](references/performance-and-ecs.md) |
+| Tracking, permissions, anchors, SpatialML | [Capabilities and privacy](references/capabilities.md) |
+| WebXR, WebSpatial, Unity, Unreal, OpenXR | [Web and engines](references/web-and-engines.md) |
+| APK facts, target selection, device evidence | [Verification](references/verification.md) |
+| Layered icons, Web distribution, store criteria | [PXRC preflight](references/release-and-pxrc.md) |
+
+## Optional local APK inspection
+
+Run from the skill directory with Python 3.9+, [Android SDK apkanalyzer](https://developer.android.com/tools/apkanalyzer) on PATH and a compatible JDK. Use `--apkanalyzer /path/to/apkanalyzer` to specify its location.
+
+```sh
+python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
+```
+
+The [script](scripts/inspect_apk.py) reads one local APK. Its JSON includes a SHA-256 digest, version and SDK fields, launcher declarations, permission names, native library directories and selected PICO metadata. It does not install the app, contact a headset or upload the file.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Inspection succeeded. Without the optional flag this also covers a detected key |
+| 1 | Strict mode found `pico.spatial.use_experimental_api`, even if set to zero |
+| 2 | Check the input, command-line tools, JDK or manifest. No conclusion is available |
+
+Review the actual API calls and the final signed variant. Missing metadata cannot establish store eligibility. Empty library directories do not imply a 32-bit app. Inspect split APKs as a set. Signature, ZIP alignment, runtime behavior and comfort need separate checks.
+
+## Sources and related projects
+
+The guides point to primary documentation and note conflicts. The December 2026 baseline includes Kotlin SDKs 6.2.8 and 6.3.4. Recheck current package versions and the target OS before upgrading. These projects informed specific decisions.
+
+| Project | How it informed this skill |
+|---|---|
+| [PICO Intelligent Plugins](https://github.com/Pico-Developer/PICO-Intelligent-Plugins) · official | Select the platform and version before querying a specialized workflow |
+| [PICO Unity SDK Skills](https://github.com/Pico-Developer/PICO-Unity-SDK-Skills) · official | Match guidance to the installed SDK and verify the requested branch exists |
+| [PICO Spatial SDK Samples](https://github.com/Pico-Developer/PICO-Spatial-SDK-Samples) · official | Compare minimal examples and check their hardware requirements |
+| [WebSpatial Agent Tools](https://github.com/webspatial/webspatial-agent-tools) · upstream | Distinguish a browser tab from the standalone Web App Runtime |
+| [pico-spatial-skills](https://github.com/lazygunner/pico-spatial-skills) · community | Verify launch, model loading and actual visibility separately |
+| [Primer Tour Skills](https://github.com/dailystudio/primer-tour-skills) · community | Check scene capabilities against the runtime and record offline and device results separately |
+
+## Contributing and license
+
+From the skill directory run `python3 -B -m unittest discover -s tests -v`. The offline tests need only Python. They cover package structure and simulated APK inspection. See [contribution and review cases](CONTRIBUTING.md) for manual checks. When reporting a problem, give the target versions, a minimal reproduction, expected and actual results. Redact identifiers, credentials, private builds and sensor data.
+
+[MIT](LICENSE) covers this repository’s original content. External SDKs, samples, assets and documentation retain their own terms. This project is independent of PICO and does not include vendor binaries, a documentation mirror or a store certification.

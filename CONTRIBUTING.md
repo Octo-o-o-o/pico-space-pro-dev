@@ -1,0 +1,38 @@
+# Contributing · 参与贡献
+
+Keep the entry point small. Put a new rule in the relevant guide and link its primary source. Give the platform, SDK or runtime version and date. Label requirements, recommendations and local engineering choices separately. Keep both READMEs aligned.
+
+入口只保留任务路由。把新规则放在对应专题，附一手来源、版本与核对日期。区分官方要求、建议和项目选择。同步更新中英文 README。
+
+## Offline checks · 离线检查
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+Run this from the skill root. No headset or Android SDK is needed. If the inspector changes, also try a local APK with real SDK tools and compare the selected fields against the merged manifest. Keep binaries and private logs out of the repository.
+
+在技能根目录运行。若改动 APK 工具，再用真实 SDK 和有权检查的本地 APK 对照合并清单。不要提交二进制包、用户数据或私有日志。
+
+## Manual scenarios · 人工复核
+
+Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last three prompts without a prefix to check for over-triggering.
+
+菜单中可发现技能只说明安装成功。用空项目分别测试显式调用和自然提问，观察是否触发及判断是否正确。后三条不加技能名，用于检查误触发。下表是期望行为，设备结果需另行记录。
+
+| Prompt · 提问 | Expected behavior · 期望 |
+|---|---|
+| Can this PICO Spatial SDK 6.3.4 APK run on PICO OS 6.2? | Identify the mismatch. Check the artifact before proposing a compatible build. Leave firmware unchanged. |
+| 检查 PICO Space Pro 正式包，实验标记的值为零 | 标记仍存在，追溯依赖和调用。不要只改数值或只删键 |
+| PICO OS 6 只做注视高亮，需要眼动权限吗？ | 优先系统事件，区分交互反馈和原始追踪 |
+| PICO Spatial SDK 模拟器上 DataProvider 一直 PENDING | 查 `state` 和 `supportState`，区分空间模式、许可与硬件，不循环重启 |
+| My PICO Space Pro shows an empty GLB scene. The process is running. | Check assets, load, entity, coordinates, clipping and rendering separately. |
+| PICO 模拟器能打开 HTTP 网页，WebXR 就验收了吗？ | 单独验证安全上下文、用户激活、会话、分眼、输入与退出 |
+| Review PICO Swan Web App eligibility only. | Check the organization, site scope and distribution rules. Do not publish or upload. |
+| How do I render a generic XR model? | Avoid assuming PICO hardware or SDKs. |
+| 只讨论 PICO OS 5 的老项目 | 不自动应用 OS 6 的版本矩阵和权限要求 |
+| 给普通手机 Android 应用改文案 | 无 PICO 目标时不主动套用空间开发流程 |
+
+When reporting a failure include the smallest reproduction and the first failing layer. Remove serial numbers, accounts, signing material, room data and raw tracking information.
+
+反馈时附最小复现和最早失败的步骤，去掉序列号、账号、签名材料、房间数据和原始追踪信息。
