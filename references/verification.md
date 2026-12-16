@@ -24,7 +24,7 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental "$APK"
 
 - `0` 表示未要求比对时读取成功，或指定项全部匹配。`1` 表示至少一项不符，优先于未知。`3` 表示没有明确不符但至少一项未知。非应用作用域的 `pico.spatial.use_experimental_api` 不能当作有效 opt-in。
 - `2` 表示输入、工具或读取异常。先核实路径、JDK、工具版本和包体类型。错误或没有输出时结论为未知。
-- `null` 表示清单未取到该字段，资源引用按原样显示。空 `native_lib_dirs` 只表示未见 `lib/<abi>/*.so`，不检查 ELF 内容。启动声明不等于 Activity 可成功启动。分包需要核对同一安装集。不能据此判定调用了哪些 API、签名可信、可上架或已在设备运行。
+- `null` 表示清单未取到该字段，资源引用按原样显示。空 `native_lib_dirs` 只表示未见 `lib/<abi>/*.so`，不检查 ELF 内容。启动声明不等于 Activity 可成功启动。`split_hint` 检查分包名、类型、依赖和必需标记等线索。布尔资源未解析时保守处理。即使没有线索，也要根据分发方式确认是否拿齐同一安装集。不能据此判定调用了哪些 API、签名可信、可上架或已在设备运行。
 
 需要时使用 Android Build Tools 另查[签名](https://developer.android.com/tools/apksigner)及 [ZIP 对齐](https://developer.android.com/tools/zipalign)。后者是工程诊断，不能代替 ELF 或运行时页大小兼容性检查。
 

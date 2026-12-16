@@ -22,17 +22,36 @@ ZERO_OVERLAY = f"""<manifest xmlns:android="http://schemas.android.com/apk/res/a
 """
 
 
+def digest(stream):
+    h = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024 * 1024), b""):
+        h.update(block)
+    return h.hexdigest()
+
+
+def file_digest(path):
+    with path.open("rb") as stream:
+        return digest(stream)
+
+
 def verify(apk, analyzer, sdk, marker):
     command = [sys.executable, "-B", str(ROOT / "scripts/inspect_apk.py"),
                "--fail-on-experimental", str(apk), "--apkanalyzer"]
     package = "org.example.windowpair" + (".os62" if sdk == "6.2.8" else "")
-    args = ["--expect-sdk", sdk, "--expect-package", package, "--pico-os", sdk.rsplit(".", 1)[0]]
+    metadata = json.loads((apk.parent / "output-metadata.json").read_text(encoding="utf-8"))
+    variant = "os62Debug" if sdk == "6.2.8" else "os63Debug"
+    files = [item["outputFile"] for item in metadata["elements"]]
+    if metadata["variantName"] != variant or metadata["applicationId"] != package or files != [apk.name]:
+        raise RuntimeError("The Gradle output does not identify the intended variant and file.")
+    sha = file_digest(apk)
+    args = ["--expect-sdk", sdk, "--expect-package", package, "--expect-sha256", sha,
+            "--pico-os", sdk.rsplit(".", 1)[0]]
     result = subprocess.run(command + [analyzer] + args, stdout=subprocess.PIPE, timeout=120)
     expected_exit = int(marker is not None)
     if result.returncode != expected_exit:
         raise RuntimeError(f"{sdk}: expected exit {expected_exit}, got {result.returncode}")
     data = json.loads(result.stdout)
-    for field in ("os_floor", "spatial_sdk", "package"):
+    for field in ("os_floor", "spatial_sdk", "package", "sha256"):
         if data["checks"][field]["status"] != "MATCH":
             raise RuntimeError(f"Failed comparison for {field}")
     metadata = data["pico_metadata"]
@@ -41,7 +60,7 @@ def verify(apk, analyzer, sdk, marker):
         "launcher_declarations": ["org.example.windowpair.Launcher"],
         "min_sdk": "35", "target_sdk": "35", "native_lib_dirs": ["arm64-v8a"],
         "debuggable": "true", "experimental_flag_present": marker is not None,
-        "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+        "sha256": sha,
     }
     for key, value in expected.items():
         if data[key] != value:
@@ -51,12 +70,22 @@ def verify(apk, analyzer, sdk, marker):
         actual = [(item["scope"], item["value"]) for item in metadata if item["name"] == key]
         if actual != ([] if value is None else [("application", value)]):
             raise RuntimeError(f"{sdk}: unexpected {key}: {actual!r}")
+    if marker != "0":
+        other = "6.3.4" if sdk == "6.2.8" else "6.2.8"
+        wrong = subprocess.run(command + [analyzer, "--expect-sdk", other, "--pico-os", "6.2"],
+                               stdout=subprocess.PIPE, timeout=120)
+        checks = json.loads(wrong.stdout)["checks"]
+        floor = "MISMATCH" if sdk == "6.3.4" else "MATCH"
+        if (wrong.returncode != 1 or checks["spatial_sdk"]["status"] != "MISMATCH"
+                or checks["os_floor"]["status"] != floor):
+            raise RuntimeError("The wrong SDK or OS floor was not classified correctly.")
     missing = subprocess.run(command + [str(apk.parent / "missing-tool")],
                              capture_output=True, timeout=10)
     if missing.returncode != 2 or missing.stdout:
         raise RuntimeError("A missing apkanalyzer must exit 2 without reporting APK facts.")
     print(json.dumps({"sdk": sdk, "marker": marker, "strict_exit": result.returncode,
-                      "missing_tool_exit": missing.returncode, "sha256": data["sha256"]}), flush=True)
+                      "missing_tool_exit": missing.returncode, "sha256": sha}), flush=True)
+    return sha
 
 
 def main():
@@ -91,16 +120,17 @@ def main():
             subprocess.run(command + [f":app:assemble{flavor.capitalize()}Debug"], cwd=project, env=env,
                            check=True, timeout=600)
             apk = project / "app/build/outputs/apk" / flavor / f"debug/app-{flavor}-debug.apk"
-            verify(apk, analyzer, sdk, marker)
-            for other, digest in outputs.items():
-                if other != apk and hashlib.sha256(other.read_bytes()).digest() != digest:
+            sha = verify(apk, analyzer, sdk, marker)
+            for other, previous in outputs.items():
+                if other != apk and file_digest(other) != previous:
                     raise RuntimeError("The other SDK's APK changed.")
-            outputs[apk] = hashlib.sha256(apk.read_bytes()).digest()
+            outputs[apk] = sha
             if args.model:
                 with zipfile.ZipFile(apk) as archive:
                     info = archive.getinfo("assets/models/card.glb")
-                    if info.compress_type != zipfile.ZIP_STORED or archive.read(info) != args.model.read_bytes():
-                        raise RuntimeError("The packaged model must match the input and be uncompressed.")
+                    with archive.open(info) as stream:
+                        if info.compress_type != zipfile.ZIP_STORED or digest(stream) != file_digest(args.model):
+                            raise RuntimeError("The packaged model must match the input and be uncompressed.")
                 print("GLB bytes and compression verified", flush=True)
 
 

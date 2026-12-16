@@ -19,6 +19,22 @@ FIELDS = {
 }
 
 
+def has_split_hint(root, app):
+    # A resource-valued boolean is unresolved until resources are inspected.
+    def possibly_true(value):
+        return value is not None and value.strip().lower() not in {"false", "0", "0x0", "0x00000000"}
+
+    return bool(
+        root.get("split") or "configForSplit" in root.attrib or root.find("uses-split") is not None
+        or root.get(ANDROID + "requiredSplitTypes") or root.get(ANDROID + "splitTypes")
+        or possibly_true(root.get(ANDROID + "isFeatureSplit"))
+        or any(possibly_true(node.get(ANDROID + "isSplitRequired")) for node in (root, app))
+        or any(node.get(ANDROID + "name") == "com.android.vending.splits.required"
+               and possibly_true(node.get(ANDROID + "value", node.get(ANDROID + "resource")))
+               for node in app.findall("meta-data"))
+    )
+
+
 def manifest_facts(xml):
     """Parse apkanalyzer's XML, including metadata outside the application scope."""
     root = ET.fromstring(xml)
@@ -51,12 +67,7 @@ def manifest_facts(xml):
     return {
         "package": root.get("package"),
         "split": root.get("split"),
-        "split_hint": bool(
-            root.get("split") or root.get(ANDROID + "requiredSplitTypes")
-            or any(node.get(ANDROID + "isSplitRequired") in {"true", "1"} for node in (root, app))
-            or any(m.get(ANDROID + "name") == "com.android.vending.splits.required"
-                   and m.get(ANDROID + "value") in {"true", "1"} for m in app.findall("meta-data"))
-        ),
+        "split_hint": has_split_hint(root, app),
         "version_code": root.get(ANDROID + "versionCode"),
         "version_name": root.get(ANDROID + "versionName"),
         "min_sdk": sdk.get(ANDROID + "minSdkVersion") if sdk is not None else None,

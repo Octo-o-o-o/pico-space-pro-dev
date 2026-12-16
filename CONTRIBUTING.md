@@ -31,9 +31,9 @@ python3 -B tests/integration_windows.py
 | 6.3.4 | Debug overlay sets 0 · 调试清单叠加 | 1 |
 | Either | Missing tool · 缺工具 | 2 |
 
-The test builds os63, os62 and os63 with a debug overlay, verifying that switching flavors preserves the other APK. Add `--model ./my-model.glb` to check that each APK contains the uncompressed input bytes. The inspector's exit 3 for unresolved comparisons is exercised with synthetic manifests in the offline tests.
+The test builds os63, os62 and os63 with a debug overlay. It verifies Gradle output metadata, checks that the other APK survives a flavor switch and tests a deliberately wrong SDK for both flavors. Add `--model ./my-model.glb` to check that each APK contains the uncompressed input bytes. The inspector's exit 3 for unresolved comparisons is exercised with synthetic manifests in the offline tests.
 
-测试交替构建两个变体，核对另一包的摘要不变。可加 `--model ./my-model.glb` 检查模型字节和压缩方式。比对条件未知时的退出码 3 由离线测试的合成清单覆盖。
+测试交替构建两个变体，核对 Gradle 产物信息、另一包的摘要不变和故意填错 SDK 时的判断。可加 `--model ./my-model.glb` 检查模型字节和压缩方式。比对条件未知时的退出码 3 由离线测试的合成清单覆盖。
 
 ## Optional browser checks · 可选的浏览器测试
 

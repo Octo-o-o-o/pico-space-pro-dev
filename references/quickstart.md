@@ -16,10 +16,19 @@ python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
 
 [复制脚本](../scripts/create_example.py)仅在已有父目录中新建目标，已存在就停止。再次编译只运行括号内的命令。没有缓存时先核实缺少的依赖与联网授权，获准后移除 `--offline`。不要把仓库解析失败当成 Kotlin 编译失败。
 
+### 复核已建工程
+
+首次构建后可直接检查 APK。再次接手时按以下顺序核对同一个变体。盘点会列出两个 BOM 声明。`dependencyInsight` 应解析到 6.3.4，随后构建并读取这个变体的产物。确认工程可信后再运行 Gradle。若外部工具只匹配 `variantName=debug`，请直接核对所选目录里 `output-metadata.json` 的 `variantName`、`applicationId` 与 `elements[].outputFile`，不要挑最新的 APK 猜测变体。
+
 ```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
 APK="$PWD/window-pair/app/build/outputs/apk/os63/debug/app-os63-debug.apk"
-python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
-  --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 "$APK"
+python3 -B "$SKILL/scripts/inspect_project.py" ./window-pair &&
+  (cd window-pair && gradle --offline :app:dependencyInsight \
+    --configuration os63DebugRuntimeClasspath --dependency com.pico.spatial:bom \
+    :app:assembleOs63Debug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 "$APK"
 ```
 
 | 目标 | 在复制出的工程目录构建 | 本示例预期 |
@@ -27,7 +36,7 @@ python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
 | OS 6.3 | `gradle --offline :app:assembleOs63Debug` | BOM 6.3.4，包 `org.example.windowpair`，严格模式 0 |
 | OS 6.2 | `gradle --offline :app:assembleOs62Debug` | 独立应用 ID 后缀 `.os62`，design 依赖引入实验键，严格模式 1，仅用于调试 |
 
-两个版本的 APK 分目录保存。构建 6.2 版后，在目标项目根目录核对以下条件。预期只有实验键不符，另三项都应为 `MATCH`。工具返回 2 表示读取失败，3 表示存在未知项且无明确不符。保留需要追溯的 APK 和摘要，每次重建同版本会覆盖旧包。
+两个版本的 APK 分目录保存。OS 6.2 用 `os62DebugRuntimeClasspath` 解析依赖，预期 BOM 6.2.8。构建 6.2 版后，在目标项目根目录核对以下条件。预期只有实验键不符，另三项都应为 `MATCH`。工具返回 2 表示读取失败，3 表示存在未知项且无明确不符。保留需要追溯的 APK 和摘要，每次重建同版本会覆盖旧包。
 
 ```sh
 python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
@@ -35,7 +44,7 @@ python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
   window-pair/app/build/outputs/apk/os62/debug/app-os62-debug.apk
 ```
 
-上述预期只针对示例的固定依赖，参阅[兼容性与实验接口](routes.md)。正式开发使用自己的应用 ID、分层图标和签名。
+若复查的是已交付的文件，另加 `--expect-sha256` 和之前独立留存的摘要。上述预期只针对示例的固定依赖，参阅[兼容性与实验接口](routes.md)。示例固定 `targetSdk = 35`，较新工具可能提示 `OldTargetApi`。发布时按实际目标平台核对 API、应用 ID、分层图标和签名。
 
 **可观察的验收步骤**　构建后先核对 SDK、包名和启动入口。获准在[核实的设备](verification.md)上运行时，打开 A，点一次 Add one。打开 B，点两次。再次打开 A，应看到原来的 1。回主窗口选择 Close A，确认 B 仍显示 2 且能继续操作。最后从 B 关闭自身。只完成构建时，窗口行为写 `NOT_RUN`。
 

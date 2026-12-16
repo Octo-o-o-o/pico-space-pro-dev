@@ -43,6 +43,14 @@ class PackageTests(unittest.TestCase):
                     target = (path.parent / unquote(url.path)).resolve() if url.path else path
                     self.assertTrue(target.is_relative_to(ROOT) and target.is_file())
 
+    def test_readme_shell_examples_stay_in_sync(self):
+        def blocks(name):
+            return re.findall(r"```sh\n(.*?)\n```", (ROOT / name).read_text(encoding="utf-8"), re.S)
+        english = blocks("README.md")
+        self.assertEqual(english, blocks("README.zh-CN.md"))
+        self.assertIn(next(block for block in english if "http.server" in block),
+                      blocks("references/web-and-engines.md"))
+
     def test_readmes_match(self):
         names = {"README.md", "README.zh-CN.md"}
         targets = []

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.inspect_project import inventory, LIMIT
+from scripts.inspect_project import BUNDLED_ASSETS, inventory, LIMIT
 
 
 class InventoryTests(unittest.TestCase):
@@ -50,20 +50,45 @@ class InventoryTests(unittest.TestCase):
         self.assertIn("@webspatial/react-sdk unresolved", str(result))
         self.assertNotIn("file:private", str(result))
 
+    def test_unity_git_dependencies_keep_package_names_not_urls(self):
+        self.write("Packages/manifest.json", """{"dependencies":{
+            "com.bytedance.pico.xr": "https://example.invalid/sdk.git?path=/XR#main",
+            "com.bytedance.pico.spatialadapter": "file:/private/adapter",
+            "com.unity.xr.openxr": "1.13.2"
+        }}""")
+        report = inventory(self.root)
+        self.assertEqual(report["candidates"], [{"kind": "unity", "root": "."}])
+        self.assertEqual(report["evidence"][0]["hints"], [
+            "com.bytedance.pico.spatialadapter unresolved", "com.bytedance.pico.xr unresolved",
+            "com.unity.xr.openxr 1.13.2",
+        ])
+
+    def test_bundled_assets_do_not_pollute_a_parent_scan(self):
+        report = inventory(BUNDLED_ASSETS.parent)
+        self.assertFalse(any(item["root"].startswith("assets/") for item in report["candidates"]))
+        web = inventory(BUNDLED_ASSETS / "webxr")
+        self.assertEqual(web["candidates"], [{"kind": "web", "root": "."}])
+
     def test_no_inference_from_empty_settings_or_readme(self):
         self.write("README.md", "PICO OpenXR")
         (self.root / "ProjectSettings/PICO Spatial").mkdir(parents=True)
         self.write("mock/package.json", "{}")
         self.assertEqual(inventory(self.root)["candidates"], [])
 
-    def test_unreadable_metadata_and_symlinks(self):
+    def test_unreadable_metadata(self):
         self.write("bad/package.json", "[malformed")
         self.write("large/app.js", " " * (LIMIT + 1))
-        self.write("vendor/other/settings.gradle")
-        (self.root / "external").symlink_to(self.root / "vendor", target_is_directory=True)
         report = inventory(self.root)
         self.assertEqual(report["candidates"], [])
         self.assertEqual(report["omitted_files_or_directories"], ["bad/package.json", "large/app.js"])
+
+    def test_symlinked_directory_is_skipped(self):
+        self.write("vendor/other/settings.gradle")
+        try:
+            (self.root / "external").symlink_to(self.root / "vendor", target_is_directory=True)
+        except (NotImplementedError, OSError):
+            self.skipTest("This environment cannot create directory symlinks")
+        self.assertEqual(inventory(self.root)["candidates"], [])
 
     def test_explicit_sample_and_standalone_webxr(self):
         self.write("examples/demo/app.js", "const xr = navigator.xr")

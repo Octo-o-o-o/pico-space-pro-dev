@@ -19,7 +19,7 @@
   button:disabled { background: #edf1f3; color: #50616e; cursor: default }
   button:focus-visible { outline: 4px solid #e48d14; outline-offset: 3px }
   dl { margin: 20px 0 0; border-top: 1px solid #e0e8e7; padding-top: 16px }
-  dl div { flex: 1; min-width: 84px }
+  dl div { flex: 1; min-width: 65px }
   dt, footer { color: #43596a; font-size: 15px }
   dd { margin: 0; font: 600 26px monospace }
   footer { margin-top: 20px }
@@ -37,12 +37,12 @@
       <button id="end" disabled>End session</button>
     </nav>
     <dl>
-      <div><dt>Pose frames</dt><dd id="frames">0</dd></div>
-      <div><dt>Last views</dt><dd id="views">0</dd></div>
+      <div><dt>Frames</dt><dd id="frames">0</dd></div>
+      <div><dt>Views</dt><dd id="views">0</dd></div>
       <div><dt>Selects</dt><dd id="selects">0</dd></div>
     </dl>
   </section>
-  <footer>Counts stay on this page. A frame count records drawing attempts. Check the image and comfort in the headset.</footer>
+  <footer>Counts stay on this page. Only frames with a pose count. Views refers to the last pose. Check the image and comfort in the headset.</footer>
 </main>
 <script src="app.js"></script>
 </html>

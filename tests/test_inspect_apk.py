@@ -132,6 +132,19 @@ class InspectorTests(unittest.TestCase):
             self.assertEqual(json.loads(out)["checks"]["spatial_sdk"]["status"], "UNKNOWN")
 
     @patch("scripts.inspect_apk.subprocess.run")
+    def test_split_indicators_and_unknown_resource_booleans(self, run):
+        for attribute in (b'a:isFeatureSplit="true"', b'configForSplit="base"', b'a:splitTypes="abi"'):
+            run.return_value.stdout = manifest().replace(b"<manifest ", b"<manifest " + attribute + b" ")
+            self.assertEqual(self.run_cli("--fail-on-experimental", "--expect-sdk", "6.3.4")[0], 3)
+        run.return_value.stdout = manifest().replace(b"</manifest>", b'<uses-split a:name="x"/></manifest>')
+        self.assertEqual(self.run_cli("--pico-os", "6.3")[0], 3)
+        for value, status in (("false", 0), ("@bool/required", 3), ("true", 3)):
+            run.return_value.stdout = manifest(
+                f'<meta-data a:name="com.android.vending.splits.required" a:value="{value}"/>')
+            self.assertEqual(self.run_cli("--fail-on-experimental")[0], status)
+            self.assertEqual(self.run_cli("--expect-package", "org.example.app")[0], 0)
+
+    @patch("scripts.inspect_apk.subprocess.run")
     def test_positive_mismatch_takes_priority_over_incomplete_evidence(self, run):
         run.return_value.stdout = manifest().replace(b"<manifest ", b'<manifest split="fr" ')
         self.assertEqual(self.run_cli("--fail-on-experimental")[0], 3)

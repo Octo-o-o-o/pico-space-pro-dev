@@ -115,6 +115,6 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 
 ## 贡献与许可
 
-在技能目录运行 `python3 -B -m unittest discover -s tests -v`。离线测试只需 Python，覆盖目录结构和模拟 APK 检查。人工复核场景见[贡献指南](CONTRIBUTING.md)。反馈问题时附目标版本、最小复现、预期与实际结果，移除个人标识、凭据、私有安装包及感知数据。
+在技能目录运行 `python3 -B -m unittest discover -s tests -v`。离线测试只需 Python，覆盖目录结构、工程盘点、示例生成和模拟 APK 检查。人工复核场景见[贡献指南](CONTRIBUTING.md)。反馈问题时附目标版本、最小复现、预期与实际结果，移除个人标识、凭据、私有安装包及感知数据。
 
 本仓库原创内容采用 [MIT 许可证](LICENSE)。外部 SDK、样例、素材和文档保留各自的授权条款。本项目独立维护，与 PICO 官方无隶属关系，不包含厂商二进制文件、文档镜像或商店认证。

@@ -22,13 +22,13 @@ SKILL="$PWD/.agents/skills/pico-space-pro-dev"
 python3 -B "$SKILL/scripts/inspect_project.py" .
 ```
 
-1. 先看 `candidates` 中的根目录，再按 `evidence` 回到对应文件。盘点覆盖 Gradle、部分 Manifest 和版本目录、常见 Web 入口、Unity、Unreal 和 Native OpenXR 线索。注释、未启用的源集、依赖声明都可能命中。空结果不能排除其他工程。忽略隐藏目录、构建缓存、第三方样例、符号链接等，超 512 KiB 或读不出的候选文件见 `omitted_files_or_directories`。需要时直接指定被忽略的样例根目录。共享前去掉内部路径。
+1. 先看 `candidates` 中的根目录，再按 `evidence` 回到对应文件。盘点覆盖 Gradle、部分 Manifest 和版本目录、常见 Web 入口、Unity、Unreal 和 Native OpenXR 线索。注释、未启用的源集、依赖声明都可能命中。空结果不能排除其他工程。默认跳过技能自带的示例目录、隐藏目录、常见构建缓存、`samples`、`examples` 和子目录软链接等，超 512 KiB 或读不出的候选文件见 `omitted_files_or_directories`。需要时直接指定被忽略的样例根目录。共享前去掉内部路径。
 2. 多项目先定位实际目标、模块、variant、启动入口和用户改动。检查 Wrapper、版本锁、签名来源、API、ABI、原始构建与关键行为。先审查陌生项目的构建逻辑。Unity 对照包锁和当前 Loader，Web 区分网页、WebXR 与 WebSpatial，详见[引擎路线](web-and-engines.md)。
 3. 手机应用先测现有 2D 路径。需要空间功能再选择独立模块、flavor 或源集，保留手机入口和签名。将 SpatialUI 依赖和下文的排除规则限定到空间实现，避免影响共享库或手机构建。分别构建原版与空间版，核对安装 ID、清单合并和依赖图，回归输入、导航、外部服务、暂停恢复与关闭。未验证的分支单列。
 
 ## 版本判定
 
-1. 确认设备设置中的型号、OS 主次版本、Android API 与 ABI。读取工程版本目录、Gradle Wrapper、解析后的依赖图和[成品清单](verification.md)。区分“配置声明”“实际解析”和“打进包里”。用目标 variant 的配置，例如 `./gradlew :app:dependencies --configuration debugRuntimeClasspath`。按工程替换模块与配置。
+1. 确认设备设置中的型号、OS 主次版本、Android API 与 ABI。读取工程版本目录、Gradle Wrapper、解析后的依赖图和[成品清单](verification.md)。区分“配置声明”“实际解析”和“打进包里”。用目标 variant 的配置，例如 `./gradlew :app:dependencies --configuration debugRuntimeClasspath`。按工程替换模块与配置。带 flavor 的工程可参照[双窗示例](quickstart.md)从源码、变体解析跟到最终包。
 2. 分三步核对[官方兼容矩阵](https://developer.picoxr.com/zh/document/spatial-sdk/create-your-first-spatial-app/)。用插件新建时，目标 OS 与 Spatial Plugin 的主次版本一致。插件管理的 Editor、Emulator 也须与插件主次版本对齐。编译用到 Spatial Editor 时，它和 SDK 的主次版本一致。运行时设备或模拟器的 OS 主次版本至少覆盖 SDK 的主次版本。不要直接比较补丁号。
 3. 记录目标和结论。下表只表示这两个版本组合的运行兼容性。具体硬件、实验接口、权限与送审资格仍要分别验证。
 
@@ -49,7 +49,7 @@ python3 -B "$SKILL/scripts/inspect_project.py" .
 
 ## 实验接口与商店
 
-源码搜索覆盖当前 variant 的 main、flavor、build type 和参与打包的其他模块。核对实际使用的依赖，不能只搜主源码。查[升级指南](https://developer.picoxr.com/zh/document/spatial-sdk/upgrade-sdk/)和[实验 API 规则](https://developer.picoxr.com/zh/document/spatial-sdk/notes-for-experimental-api/)。按实际 SDK 注解检查编译期 opt-in。开发变体调用 PICO 实验接口需在 `<application>` 声明 `pico.spatial.use_experimental_api=1`。从 6.3.4 起，调用受检查的实验接口而缺少声明可触发运行时崩溃。Compose 自身的实验注解分开处理。
+源码搜索覆盖当前 variant 的 main、flavor、build type 和参与打包的其他模块。核对实际使用的依赖，不能只搜主源码。查[升级指南](https://developer.picoxr.com/zh/document/spatial-sdk/upgrade-sdk/)和[实验 API 规则](https://developer.picoxr.com/zh/document/spatial-sdk/notes-for-experimental-api/)。按实际 SDK 注解检查编译期 opt-in。覆盖目标变体的 `main`、flavor、build type、组合源集及相关模块。仅扫描 `src/main` 可能漏掉调试或正式版本的独有调用。开发变体调用 PICO 实验接口需在 `<application>` 声明 `pico.spatial.use_experimental_api=1`。从 6.3.4 起，调用受检查的实验接口而缺少声明可触发运行时崩溃。Compose 自身的实验注解分开处理。
 
 正式版本应移除实验调用、引入它们的路径和标记，再复查最终 APK。带键会被拒审，置零仍然带键。仅删键可能引发崩溃。仅凭未发现键也无法证明没有调用。
 
@@ -59,6 +59,6 @@ python3 -B "$SKILL/scripts/inspect_project.py" .
 
 先按平台和符号查[空间文档索引](https://developer.picoxr.com/llmstxt/document/spatial/zh/llms.txt)、[Unity 索引](https://developer.picoxr.com/llmstxt/document/unity/zh/llms.txt)、[更新说明](https://developer.picoxr.com/zh/document/spatial-sdk/release-notes/)和[官方样例](https://github.com/Pico-Developer/PICO-Spatial-SDK-Samples)。索引只能定位页面，正文、版本和包内签名需要独立核实。保存核对日期、URL、版本或提交号。离线时明确哪些是快照结论。
 
-官方样例按任务选一个。`SpatialUI` 看 Compose，`WelcomeSpace` 看 Stage/ECS，`Animation`、`Physics`、`SpatialAudio`、`SpatialVideo` 按特性查，`SpatialMesh` 和 `SpatialML` 的示例要求真机。React 可查 [WebSpatial Playground](https://github.com/webspatial/WebSpatialPlayground)。复用前核实代码及素材各自的许可。
+官方样例按任务选一个。`SpatialUI` 看 Compose，`WelcomeSpace` 看 Stage/ECS，`Animation`、`Physics`、`SpatialAudio`、`SpatialVideo` 按特性查，`SpatialMesh` 的真实环境网格与 `SpatialML` 的设备能力按总表用真机验证。模拟器能否打开示例单独记录。React 可查 [WebSpatial Playground](https://github.com/webspatial/WebSpatialPlayground)。复用前核实代码及素材各自的许可。
 
 上次核对（2026-12-16）时 Maven BOM 为 6.3.4，[PICO CLI](https://registry.npmjs.org/@picoxr%2fpico-cli/latest) 为 1.0.0，[WebSpatial React SDK](https://registry.npmjs.org/@webspatial%2freact-sdk/latest) 为 2.0.0。回答“最新”时重查相应源和变更记录。可选用已有的 [PICO Agent Skills](https://developer.picoxr.com/zh/document/pico-cli/skill-ref/)，先核对适用平台和实际安装的命令。`pico-cli setup` 会改用户级配置，项目配置与图标命令也可能写文件。

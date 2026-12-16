@@ -13,6 +13,8 @@ SKIP = set("""build out dist target node_modules vendor reference samples exampl
 GRADLE = {"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"}
 WEB = {"index.html", "main.js", "app.js", "index.js", "main.ts", "app.ts", "main.tsx", "app.tsx"}
 LIMIT = 512 * 1024
+BUNDLED_ASSETS = Path(__file__).resolve().parents[1] / "assets"
+UNITY_PREFIXES = ("com.unity.xr.", "com.picoxr.", "com.pico.", "com.bytedance.pico.")
 
 
 def dependencies(text, unity=False):
@@ -25,7 +27,7 @@ def dependencies(text, unity=False):
         if not isinstance(deps, dict):
             raise ValueError("Expected a dependency object")
         for key, version in deps.items():
-            relevant = (key.startswith(("com.unity.xr.", "com.picoxr.", "com.pico.")) if unity
+            relevant = (key.startswith(UNITY_PREFIXES) if unity
                         else key.startswith("@webspatial/") or key in {"@react-three/xr", "@types/webxr"})
             if relevant and re.fullmatch(r"[@a-zA-Z0-9_./-]{1,80}", key):
                 # File paths, registry URLs and Git references are not public version evidence.
@@ -74,7 +76,7 @@ def inventory(root):
     for base, dirs, files in os.walk(root, onerror=inaccessible):
         folder = Path(base)
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP
-                         and not (folder / d).is_symlink())
+                         and folder / d != BUNDLED_ASSETS and not (folder / d).is_symlink())
         if "package.json" in files:
             web_roots.add(folder)
         for name in sorted(files):
@@ -96,7 +98,10 @@ def inventory(root):
                     record(path, "unity", [version[1]] if version else [])
                     projects.add(("unity", folder.parent))
                 elif name == "manifest.json" and folder.name == "Packages":
-                    record(path, "unity_packages", dependencies(read(path), unity=True))
+                    found = dependencies(read(path), unity=True)
+                    record(path, "unity_packages", found)
+                    if found:
+                        projects.add(("unity", folder.parent))
                 elif name == "package.json":
                     found = dependencies(read(path))
                     if found:

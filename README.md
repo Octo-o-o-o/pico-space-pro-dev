@@ -115,6 +115,6 @@ The guides point to primary documentation and note conflicts. The December 2026 
 
 ## Contributing and license
 
-From the skill directory run `python3 -B -m unittest discover -s tests -v`. The offline tests need only Python. They cover package structure and simulated APK inspection. See [contribution and review cases](CONTRIBUTING.md) for manual checks. When reporting a problem, give the target versions, a minimal reproduction, expected and actual results. Redact identifiers, credentials, private builds and sensor data.
+From the skill directory run `python3 -B -m unittest discover -s tests -v`. The offline tests need only Python. They cover installation layout, source inventory, example creation and simulated APK inspection. See [contribution and review cases](CONTRIBUTING.md) for manual checks. When reporting a problem, give the target versions, a minimal reproduction, expected and actual results. Redact identifiers, credentials, private builds and sensor data.
 
 [MIT](LICENSE) covers this repository’s original content. External SDKs, samples, assets and documentation retain their own terms. This project is independent of PICO and does not include vendor binaries, a documentation mirror or a store certification.
