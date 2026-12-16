@@ -13,6 +13,19 @@
 
 保留原工程工作副本。兼容 Android 应用要处理设备无物理返回键、缺少 Google Play 服务等差异。双平台工程可查 `SpatialBuild.isSpatialPlatform()`，旧 View/XML 界面可用 `ComposeView` 承载 `SpatialView`。先验证核心路径，再拆多容器。
 
+## 接手现有工程
+
+从目标根目录执行可选的[只读盘点](../scripts/inspect_project.py)，或直接查看相关文件。只使用 Python 3.9+ 标准库，无需同步 Gradle、启动引擎或连接设备。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/inspect_project.py" .
+```
+
+1. 先看 `candidates` 中的根目录，再按 `evidence` 回到对应文件。盘点覆盖 Gradle、部分 Manifest 和版本目录、常见 Web 入口、Unity、Unreal 和 Native OpenXR 线索。注释、未启用的源集、依赖声明都可能命中。空结果不能排除其他工程。忽略隐藏目录、构建缓存、第三方样例、符号链接等，超 512 KiB 或读不出的候选文件见 `omitted_files_or_directories`。需要时直接指定被忽略的样例根目录。共享前去掉内部路径。
+2. 多项目先定位实际目标、模块、variant、启动入口和用户改动。检查 Wrapper、版本锁、签名来源、API、ABI、原始构建与关键行为。先审查陌生项目的构建逻辑。Unity 对照包锁和当前 Loader，Web 区分网页、WebXR 与 WebSpatial，详见[引擎路线](web-and-engines.md)。
+3. 手机应用先测现有 2D 路径。需要空间功能再选择独立模块、flavor 或源集，保留手机入口和签名。将 SpatialUI 依赖和下文的排除规则限定到空间实现，避免影响共享库或手机构建。分别构建原版与空间版，核对安装 ID、清单合并和依赖图，回归输入、导航、外部服务、暂停恢复与关闭。未验证的分支单列。
+
 ## 版本判定
 
 1. 确认设备设置中的型号、OS 主次版本、Android API 与 ABI。读取工程版本目录、Gradle Wrapper、解析后的依赖图和[成品清单](verification.md)。区分“配置声明”“实际解析”和“打进包里”。用目标 variant 的配置，例如 `./gradlew :app:dependencies --configuration debugRuntimeClasspath`。按工程替换模块与配置。

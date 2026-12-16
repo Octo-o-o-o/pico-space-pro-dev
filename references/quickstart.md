@@ -11,26 +11,49 @@
 ```sh
 SKILL="$PWD/.agents/skills/pico-space-pro-dev"
 python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
-  (cd window-pair && gradle --offline :app:assembleDebug)
+  (cd window-pair && gradle --offline :app:assembleOs63Debug)
 ```
 
 [复制脚本](../scripts/create_example.py)仅在已有父目录中新建目标，已存在就停止。再次编译只运行括号内的命令。没有缓存时先核实缺少的依赖与联网授权，获准后移除 `--offline`。不要把仓库解析失败当成 Kotlin 编译失败。
 
 ```sh
-APK="$PWD/window-pair/app/build/outputs/apk/debug/app-debug.apk"
-python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental "$APK"
+APK="$PWD/window-pair/app/build/outputs/apk/os63/debug/app-os63-debug.apk"
+python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+  --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 "$APK"
 ```
 
 | 目标 | 在复制出的工程目录构建 | 本示例预期 |
 |---|---|---|
-| OS 6.3 | `gradle --offline :app:assembleDebug` | BOM 6.3.4，包 `org.example.windowpair`，严格模式 0 |
-| OS 6.2 | `gradle --offline -PwindowPairSdk=6.2.8 :app:assembleDebug` | 独立应用 ID 后缀 `.os62`，design 依赖引入实验键，严格模式 1，仅用于调试 |
+| OS 6.3 | `gradle --offline :app:assembleOs63Debug` | BOM 6.3.4，包 `org.example.windowpair`，严格模式 0 |
+| OS 6.2 | `gradle --offline :app:assembleOs62Debug` | 独立应用 ID 后缀 `.os62`，design 依赖引入实验键，严格模式 1，仅用于调试 |
 
-两种构建共用同一输出路径。切换前按版本保存需要保留的 APK 和 SHA-256，切换后重新检查。检查工具的退出 2 表示读取失败。以上只针对这个示例的固定依赖，参阅[兼容性与实验接口](routes.md)。正式开发先选择自己的应用 ID、资源和签名。
+两个版本的 APK 分目录保存。构建 6.2 版后，在目标项目根目录核对以下条件。预期只有实验键不符，另三项都应为 `MATCH`。工具返回 2 表示读取失败，3 表示存在未知项且无明确不符。保留需要追溯的 APK 和摘要，每次重建同版本会覆盖旧包。
+
+```sh
+python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+  --expect-sdk 6.2.8 --expect-package org.example.windowpair.os62 --pico-os 6.2 \
+  window-pair/app/build/outputs/apk/os62/debug/app-os62-debug.apk
+```
+
+上述预期只针对示例的固定依赖，参阅[兼容性与实验接口](routes.md)。正式开发使用自己的应用 ID、分层图标和签名。
 
 **可观察的验收步骤**　构建后先核对 SDK、包名和启动入口。获准在[核实的设备](verification.md)上运行时，打开 A，点一次 Add one。打开 B，点两次。再次打开 A，应看到原来的 1。回主窗口选择 Close A，确认 B 仍显示 2 且能继续操作。最后从 B 关闭自身。只完成构建时，窗口行为写 `NOT_RUN`。
 
 若计数重置，先查 tag、Activity 重建和状态作用域。若两窗同时关闭，查是否误用只传 id 的重载。若只有空白窗口，核对 `<application>`、默认容器 metadata、非默认 DSL id 和内容入口。详见[容器与生命周期](architecture-and-ux.md)。
+
+### 可选的模型对照
+
+```sh
+python3 -B "$SKILL/scripts/create_example.py" windows ./window-model --model ./my-model.glb
+```
+
+使用有权使用的自包含 GLB 2 文件。生成器只做文件头和长度初筛，未验证场景、外部资源或许可。模型复制到 `app/src/main/assets/models/card.glb`。从新目录重新构建，检查 APK 中原样未压缩的 `assets/models/card.glb`。示例的 MIT 许可只覆盖示例源码。
+
+在设备上对照纯计数的 A 和带 `SpatialModelView` 的 B，观察加载、失败提示或实际模型、窗口关闭与重入。快速成功时加载提示可能来不及显示。若成功但仍空白，检查[模型变换、视野、光照与裁切](performance-and-ecs.md)。打包一致只能确认文件传递。
+
+## WebXR 浏览器实验
+
+无需 Android 工具链。用[浏览器探针](web-and-engines.md)分别检查 VR 和 AR、用户激活、每帧视图数与选择事件。
 
 ## 何时用官方模板
 

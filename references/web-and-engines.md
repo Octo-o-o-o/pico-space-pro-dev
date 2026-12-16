@@ -8,6 +8,20 @@
 - [原生网页交互](https://developer.picoxr.com/zh/document/web/interaction/)优先使用语义按钮与链接，提供焦点和键盘路径。系统悬停不保证网页获得连续注视位置或 CSS hover。眼手捏合时可先出现 `pointerdown`，释放后可能产生兼容事件和 `click`。让一次动作只提交一次，处理取消和拖动。
 - 窗口受系统管理。失去焦点或移出视野可能降帧、节流甚至冻结。检查 `visibilitychange`、状态恢复和时间差，避免恢复时动画突跳。
 
+## 可复制的浏览器探针
+
+在目标项目根目录使用已有 Python 3.9+，选择空闲端口。只服务[这个例子](../assets/webxr/index.html)，不要把项目根目录或私有文件暴露给 HTTP 服务。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
+  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./xr-probe
+```
+
+在本机访问 `http://127.0.0.1:18765/`。终端按 Ctrl+C 停止。头显可按授权使用[设备回环](verification.md)或受信任的 HTTPS 环境。刷新页面会清空计数。再次启动服务器只执行第二条命令中的 `python3 -m http.server …`。
+
+[脚本](../assets/webxr/app.js)只有在点击受支持的模式后才请求会话。[每帧](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API/Rendering)按视图矩阵绘制菱形，位于初始局部原点前方 1.5 米。收到任意 `select` 事件时变色，未做射线命中检测。系统退出后读出具有姿态的帧数、最近一次视图数和选择次数。它们只说明代码运行到了哪些步骤。若没有可用会话，页面应明确提示，保留可读的平面说明。
+
 ## WebXR 最小验收
 
 按[平台能力说明](https://developer.picoxr.com/zh/document/web/webxr/)和 [requestSession 契约](https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/requestSession)依次测，记录最先失败的一步。

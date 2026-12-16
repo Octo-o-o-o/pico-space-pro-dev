@@ -104,6 +104,57 @@ class InspectorTests(unittest.TestCase):
         self.assertEqual(self.run_cli("--fail-on-experimental")[0], 0)
 
     @patch("scripts.inspect_apk.subprocess.run")
+    def test_check_package_version_and_os_independently(self, run):
+        run.return_value.stdout = manifest()
+        options = ("--expect-sdk", "6.3.4", "--expect-package", "org.example.app")
+        status, out, _ = self.run_cli(*options, "--pico-os", "6.2.99")
+        self.assertEqual(status, 1)
+        checks = json.loads(out)["checks"]
+        self.assertEqual(checks["os_floor"]["status"], "MISMATCH")
+        self.assertEqual(checks["spatial_sdk"]["status"], "MATCH")
+        for version in ("6.3", "6.3.0", "6.10"):
+            self.assertEqual(self.run_cli(*options, "--pico-os", version)[0], 0)
+        self.assertEqual(self.run_cli("--expect-sdk", "6.3.2")[0], 1)
+        self.assertEqual(self.run_cli("--expect-package", "org.example.other")[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_split_ambiguous_or_missing_metadata_are_unknown(self, run):
+        for xml in (
+            b'<manifest package="plain"><application/></manifest>',
+            manifest().replace(b"6.3.4", b"@ref/0x123456"),
+            manifest().replace(b"<manifest ", b'<manifest split="config.en" '),
+            manifest().replace(b"<application ", b'<application a:isSplitRequired="true" '),
+            manifest('<meta-data a:name="pico.spatial.sdk_version_string" a:value="6.2.8"/>'),
+        ):
+            run.return_value.stdout = xml
+            status, out, _ = self.run_cli("--pico-os", "6.3", "--expect-sdk", "6.3.4")
+            self.assertEqual(status, 3)
+            self.assertEqual(json.loads(out)["checks"]["spatial_sdk"]["status"], "UNKNOWN")
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_positive_mismatch_takes_priority_over_incomplete_evidence(self, run):
+        run.return_value.stdout = manifest().replace(b"<manifest ", b'<manifest split="fr" ')
+        self.assertEqual(self.run_cli("--fail-on-experimental")[0], 3)
+        code, out, _ = self.run_cli("--pico-os", "6.2", "--expect-package", "wrong.app")
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["checks"]["os_floor"]["status"], "UNKNOWN")
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_digest_bound_to_actual_apk(self, run):
+        run.return_value.stdout = manifest()
+        digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.assertEqual(self.run_cli("--expect-sha256", digest.upper())[0], 0)
+        self.assertEqual(self.run_cli("--expect-sha256", "0" * 64)[0], 1)
+
+    @patch("scripts.inspect_apk.subprocess.run")
+    def test_invalid_target_values_never_run_a_tool(self, run):
+        for args in (("--pico-os", "6"), ("--expect-sdk", "6.3"), ("--expect-sha256", "abc")):
+            with self.assertRaises(SystemExit) as exit_info:
+                self.run_cli(*args)
+            self.assertEqual(exit_info.exception.code, 2)
+        run.assert_not_called()
+
+    @patch("scripts.inspect_apk.subprocess.run")
     def test_no_native_libs_and_hash(self, run):
         run.return_value.stdout = manifest()
         facts = apk.inspect(self.path, "custom analyzer")

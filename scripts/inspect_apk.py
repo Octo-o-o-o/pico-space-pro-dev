@@ -51,6 +51,12 @@ def manifest_facts(xml):
     return {
         "package": root.get("package"),
         "split": root.get("split"),
+        "split_hint": bool(
+            root.get("split") or root.get(ANDROID + "requiredSplitTypes")
+            or any(node.get(ANDROID + "isSplitRequired") in {"true", "1"} for node in (root, app))
+            or any(m.get(ANDROID + "name") == "com.android.vending.splits.required"
+                   and m.get(ANDROID + "value") in {"true", "1"} for m in app.findall("meta-data"))
+        ),
         "version_code": root.get(ANDROID + "versionCode"),
         "version_name": root.get(ANDROID + "versionName"),
         "min_sdk": sdk.get(ANDROID + "minSdkVersion") if sdk is not None else None,
@@ -90,13 +96,69 @@ def inspect(apk, analyzer):
     return result
 
 
+def compare(report, args):
+    """Check only the requested constraints. Unknown evidence is never a match."""
+    checks = {}
+
+    def check(key, want, actual, ok=None):
+        same = (actual == want) if ok is None else ok
+        checks[key] = {
+            "expected": want, "observed": actual,
+            "status": "UNKNOWN" if actual is None else ("MATCH" if same else "MISMATCH"),
+        }
+
+    if args.expect_package:
+        check("package", args.expect_package, report["package"])
+    if args.expect_sha256:
+        check("sha256", args.expect_sha256.lower(), report["sha256"])
+    if args.fail_on_experimental:
+        present = report["experimental_flag_present"]
+        check("experimental_flag_present", False, None if report["split_hint"] and not present else present)
+
+    if args.expect_sdk or args.pico_os:
+        versions = [row["value"] for row in report["pico_metadata"]
+                    if row["name"] == "pico.spatial.sdk_version_string" and row["scope"] == "application"]
+        sdk = versions[0] if len(versions) == 1 else None
+        if report["split_hint"] or not re.fullmatch(SDK_PATTERN, sdk or ""):
+            sdk = None
+        if args.expect_sdk:
+            check("spatial_sdk", args.expect_sdk, sdk)
+        if args.pico_os:
+            # Compare OS 6 and Spatial SDK 6 major.minor pairs, never patch strings.
+            required = ".".join(sdk.split(".")[:2]) if sdk and sdk.startswith("6.") else None
+            target = ".".join(args.pico_os.split(".")[:2])
+            covered = bool(required) and int(target.split(".")[1]) >= int(required.split(".")[1])
+            check("os_floor", target, required, covered)
+    if checks:
+        report["checks"] = checks
+    states = {row["status"] for row in checks.values()}
+    if "MISMATCH" in states:
+        return 1
+    return 3 if "UNKNOWN" in states else 0
+
+
+SDK_PATTERN = r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path, help="Path to one local APK")
     parser.add_argument("--apkanalyzer", default="apkanalyzer", help="Android SDK apkanalyzer executable")
     parser.add_argument("--fail-on-experimental", action="store_true",
                         help="Exit 1 if the PICO experimental metadata key is present, even if zero")
+    parser.add_argument("--expect-package", help="Exact application ID")
+    parser.add_argument("--expect-sha256", help="SHA-256 of the intended APK")
+    parser.add_argument("--expect-sdk", help="Expected Kotlin Spatial SDK, e.g. 6.3.4")
+    parser.add_argument("--pico-os", help="Compare the OS 6 major.minor with the packaged SDK floor")
     args = parser.parse_args(argv)
+    if args.expect_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_sha256):
+        parser.error("--expect-sha256 requires 64 hexadecimal characters")
+    if args.expect_sdk is not None and not re.fullmatch(SDK_PATTERN, args.expect_sdk):
+        parser.error("--expect-sdk requires a numeric major.minor.patch")
+    if args.pico_os is not None and not re.fullmatch(r"6\.[0-9]{1,4}(?:\.[0-9]+)?", args.pico_os):
+        parser.error("--pico-os requires a PICO OS 6 version, e.g. 6.2 or 6.3.1")
+    if args.expect_package is not None and not args.expect_package.strip():
+        parser.error("--expect-package cannot be empty")
     try:
         report = inspect(args.apk, args.apkanalyzer)
     except subprocess.TimeoutExpired:
@@ -107,8 +169,9 @@ def main(argv=None):
         return error(f"{exc.strerror or 'File error'}. Check the APK path and --apkanalyzer.")
     except (zipfile.BadZipFile, ValueError, ET.ParseError) as exc:
         return error(f"Cannot read APK or manifest. {exc}")
+    status = compare(report, args)
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return int(args.fail_on_experimental and report["experimental_flag_present"])
+    return status
 
 
 def error(message):

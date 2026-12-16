@@ -1,5 +1,6 @@
 """Source-only example checks. No SDK, network or device access."""
 
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,33 @@ class ExampleTests(unittest.TestCase):
         manifest = ET.parse(project / "app/src/main/AndroidManifest.xml")
         self.assertFalse(manifest.findall("uses-permission"))
         self.assertEqual(len(manifest.findall("application/activity")), 1)
+
+    def test_reject_invalid_model_before_copy(self):
+        model = self.output.parent / "bad.glb"
+        for payload in (b"version https://git-lfs.github.com/spec/v1", b"xxx",
+                        struct.pack("<4sII", b"glTF", 2, 12),
+                        struct.pack("<4sII", b"glTF", 2, 100) + bytes(8)):
+            model.write_bytes(payload)
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                create("windows", self.output, model)
+            self.assertFalse(self.output.exists())
+
+    def test_copy_model_bytes(self):
+        model = self.output.parent / "tiny.glb"
+        data = b'{"asset":{"version":"2.0"}} '
+        payload = struct.pack("<4sIII4s", b"glTF", 2, len(data) + 20, len(data), b"JSON") + data
+        model.write_bytes(payload)
+        project = create("windows", self.output, model)
+        self.assertEqual((project / "app/src/main/assets/models/card.glb").read_bytes(), payload)
+
+    def test_web_only_local_files(self):
+        model = self.output.parent / "file.glb"
+        model.write_bytes(b"x")
+        with self.assertRaises(ValueError):
+            create("webxr", self.output, model)
+        project = create("webxr", self.output)
+        self.assertEqual({f.name for f in project.iterdir()}, {"LICENSE", "index.html", "app.js"})
+        self.assertIn('src="app.js"', (project / "index.html").read_text(encoding="utf-8"))
 
     def test_never_merge_into_existing_paths(self):
         self.output.mkdir()

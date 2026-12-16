@@ -2,6 +2,8 @@
 
 只查文档或本机构建时无需连接设备。先用现有工程的构建与测试流程，保存实际使用的版本、variant、退出状态和产物摘要。失败时保留原始错误供本地排障，对外只给脱敏片段。
 
+读取测试报告时，分别统计执行、失败和跳过的用例。Gradle 任务成功但 `NO-SOURCE`、零条用例、全部跳过或只有缓存结果时，如实标明本次没有实际执行相应测试。构建成功不能替代行为验证。
+
 ## 一、检查单个 APK
 
 在**技能目录**运行。要求 Python 3.9+、Android SDK Command-Line Tools 的 [apkanalyzer](https://developer.android.com/tools/apkanalyzer) 和其兼容 JDK。可传 `--apkanalyzer /path/to/apkanalyzer`。只检查自己有权分析的本地 APK。
@@ -11,9 +13,16 @@ APK="/path/to/app.apk"
 python3 -B scripts/inspect_apk.py --fail-on-experimental "$APK"
 ```
 
-[脚本](../scripts/inspect_apk.py)输出 JSON，包含 SHA-256、字节数、包名、清单中的版本与 API、debuggable、启动声明、权限名、原生库目录、选定的 PICO 元数据及作用域。只想查看信息时可省略 `--fail-on-experimental`。
+[脚本](../scripts/inspect_apk.py)输出 JSON，包含 SHA-256、字节数、包名、清单中的版本与 API、debuggable、启动声明、权限名、原生库目录、选定的 PICO 元数据及作用域。默认只报告事实。按本次目标选用下列参数，检查 JSON 的 `checks`。每项分别给出 `expected`、`observed` 以及 `MATCH`、`MISMATCH` 或 `UNKNOWN`。
 
-- `0` 表示读取成功。普通模式即使找到标记也返回 0。严格模式遇到 `pico.spatial.use_experimental_api` 键时返回 `1`，包括值为 0 或出现在非应用作用域的情况。非应用作用域需核查配置来源，不能作为有效 opt-in。
+| 参数 | 能回答什么 |
+|---|---|
+| `--expect-package ID`、`--expect-sha256 HEX` | 当前文件的包名和摘要是否与事先记录的一致 |
+| `--expect-sdk 6.3.4` | Application 的 `pico.spatial.sdk_version_string` 是否精确匹配。缺失、冲突、引用资源或有分包线索时为未知 |
+| `--pico-os 6.3` | 给定 OS 6 主次版本是否覆盖 Kotlin Spatial SDK 6 的最低主次版本。该项的 `expected` 为给定系统，`observed` 为 SDK 下限。不核实设备、其他引擎或实际运行 |
+| `--fail-on-experimental` | 是否未发现实验键。含键即不符，即使值为零或键出现于非应用作用域。分包有线索但本包无键时为未知 |
+
+- `0` 表示未要求比对时读取成功，或指定项全部匹配。`1` 表示至少一项不符，优先于未知。`3` 表示没有明确不符但至少一项未知。非应用作用域的 `pico.spatial.use_experimental_api` 不能当作有效 opt-in。
 - `2` 表示输入、工具或读取异常。先核实路径、JDK、工具版本和包体类型。错误或没有输出时结论为未知。
 - `null` 表示清单未取到该字段，资源引用按原样显示。空 `native_lib_dirs` 只表示未见 `lib/<abi>/*.so`，不检查 ELF 内容。启动声明不等于 Activity 可成功启动。分包需要核对同一安装集。不能据此判定调用了哪些 API、签名可信、可上架或已在设备运行。
 
@@ -45,7 +54,7 @@ adb -t "$PICO_TID" shell getprop sys.spatial.runtime.versionname
 ## 三、按目标做最小验证
 
 - **Web**　电脑先验证回退页面。若需要 USB 回环，先查 `adb -t "$PICO_TID" reverse --list`，选空闲端口。获准后可用 `adb -t "$PICO_TID" reverse --no-rebind tcp:18765 tcp:18765` 映射到同端口的主机服务。在设备访问 `http://localhost:18765/`，执行 [WebXR 分步检查](web-and-engines.md)。只移除本次成功新增且仍属于该设备的映射，使用 `adb -t "$PICO_TID" reverse --remove tcp:18765`。如改端口，所有步骤同步改。保留已有映射。
-- **原生**　确认获准使用的包、目标、签名、现有安装及数据保留方式。将 `PICO_PKG` 设为已核实的目标包名，可用 `adb -t "$PICO_TID" shell pm path "$PICO_PKG"` 检查已安装路径。查询异常、目标断开或发现同包时先核实，空输出不能单独证明没有安装。确认是全新安装后可用 `adb -t "$PICO_TID" install "$APK"`。已有版本需另核覆盖风险，签名不符先停。CLI 启动成功仅说明进程已创建。用设备界面启动时也要验证实际内容，依次确认窗口、首屏、预期模型、输入反馈、取消、返回、休眠与重开。崩溃时限定进程和时间段提取必要日志，避免采集全设备历史。
+- **原生**　确认获准使用的包、目标、签名、现有安装及数据保留方式。将 `PICO_PKG` 设为已核实的目标包名，可用 `adb -t "$PICO_TID" shell pm path "$PICO_PKG"` 检查已安装路径。查询异常、目标断开或发现同包时先核实，空输出不能单独证明没有安装。确认是全新安装后可用 `adb -t "$PICO_TID" install "$APK"`。已有版本需另核覆盖风险，签名不符先停。启动回执或 PID 只能作为线索。启动超时、无首屏证据或无法确认前台窗口时不能判通过。用设备界面启动时也要验证实际内容，依次确认窗口、首屏、预期模型、输入反馈、取消、返回、休眠与重开。排障时按本次启动、包名、进程、时间窗和目标资源过滤必要日志。排除重启前记录、其他模型和同 tag 的失败项。避免采集全设备历史。
 - **佩戴**　让佩戴者在安全静止环境验证清晰度、左右眼、深度、舒适度与退出路径。出现不适立即停止。若获准更改调试属性，预先记录原值与可恢复方式，测试后恢复并回读。未经正常授权环境复测的权限判断标为未知。
 
 ## 四、最小回执

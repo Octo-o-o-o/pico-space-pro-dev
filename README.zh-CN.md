@@ -31,6 +31,15 @@ git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pi
 
 > $pico-space-pro-dev 帮我审查 WebXR 示例。桌面回退、头显会话、分眼绘制、选择事件和佩戴反馈分别给结论。
 
+## 接手已有项目
+
+在目标项目根目录使用 Python 3.9+ 运行可选的[只读盘点](scripts/inspect_project.py)。它读取源码线索，不执行构建或连接设备。实际启用的模块、解析后的版本还需单独确认。扫描范围见[迁移说明](references/routes.md)。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/inspect_project.py" .
+```
+
 ## 构建双窗口示例
 
 在项目根目录运行，示例只会写入**新目录**。需要 Python 3.9+、JDK 17、PATH 中的 Gradle 8.10.2、Android SDK Platform 35 与 Build Tools、依赖缓存和 `apkanalyzer`。设置 `ANDROID_HOME` 指向 SDK。编译不需要 PICO CLI、Editor 或头显。
@@ -38,14 +47,25 @@ git clone https://github.com/Octo-o-o-o/pico-space-pro-dev.git .agents/skills/pi
 ```sh
 SKILL="$PWD/.agents/skills/pico-space-pro-dev"
 python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
-  (cd window-pair && gradle --offline :app:assembleDebug) &&
+  (cd window-pair && gradle --offline :app:assembleOs63Debug) &&
   python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
-    window-pair/app/build/outputs/apk/debug/app-debug.apk
+    --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 \
+    window-pair/app/build/outputs/apk/os63/debug/app-os63-debug.apk
 ```
 
-首次使用没有缓存时，确认允许下载依赖后可移除 `--offline`。默认构建面向 OS 6.3。针对 OS 6.2 可加 `-PwindowPairSdk=6.2.8` 再检查产物，该示例的旧版 design 依赖会引入实验标记，因此预期严格检查返回 1。两个版本写入同一输出路径。
+首次使用没有缓存时，确认允许下载依赖后可移除 `--offline`。上述命令构建 OS 6.3 变体。OS 6.2 使用 `:app:assembleOs62Debug`。两个变体的包名和输出路径独立。旧版 design 依赖会引入实验键，因此 OS 6.2 变体预期严格检查返回 1。创建命令可加 `--model ./my-model.glb`，在 B 窗口预览自有的独立 GLB 2 模型。
 
 获准在设备上验证后，打开 A 点一次计数，打开 B 点两次。再开 A，回主窗口只关 A，确认 B 仍显示 2。官方模板与排障步骤见[原型起步](references/quickstart.md)。
+
+## 只用 Python 体验 WebXR
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
+  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./xr-probe
+```
+
+在本机浏览器访问 `http://127.0.0.1:18765/`，在终端按 Ctrl+C 停止服务。无头显时可观察桌面回退。会话、分眼和输入的独立验收见 [Web 与引擎](references/web-and-engines.md)。
 
 ## 专题导航
 
@@ -71,9 +91,12 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | 读取成功。省略严格模式参数时，即使检出标记也返回 0 |
-| 1 | 严格模式发现 `pico.spatial.use_experimental_api` 键，值为零也计入 |
+| 0 | 未指定比对时读取成功，或所有指定项均匹配 |
+| 1 | 存在明确不符，包括严格模式发现 `pico.spatial.use_experimental_api` 键，值为零也计入 |
 | 2 | 输入、命令行工具、JDK 或清单读取异常，无法下结论 |
+| 3 | 没有明确不符，但至少一项证据不足 |
+
+用 `--expect-package`、`--expect-sha256` 和 `--expect-sdk` 精确比对。`--pico-os 6.3` 只比较包内 Kotlin Spatial SDK 6 所需的系统主次版本。逐项查看 `checks`。
 
 须结合实际 API 调用和最终签名包判断。未检出标记不能证明符合上架条件。原生库目录为空不能推定应用为 32 位。分包需核对同一安装集。签名、ZIP 对齐、运行行为和佩戴舒适度另行验证。
 

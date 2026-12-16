@@ -31,6 +31,21 @@ python3 -B tests/integration_windows.py
 | 6.3.4 | Debug overlay sets 0 · 调试清单叠加 | 1 |
 | Either | Missing tool · 缺工具 | 2 |
 
+The test builds os63, os62 and os63 with a debug overlay, verifying that switching flavors preserves the other APK. Add `--model ./my-model.glb` to check that each APK contains the uncompressed input bytes. The inspector's exit 3 for unresolved comparisons is exercised with synthetic manifests in the offline tests.
+
+测试交替构建两个变体，核对另一包的摘要不变。可加 `--model ./my-model.glb` 检查模型字节和压缩方式。比对条件未知时的退出码 3 由离线测试的合成清单覆盖。
+
+## Optional browser checks · 可选的浏览器测试
+
+Use an existing Node.js and Playwright environment with the selected browser and WebGL support. Set `PLAYWRIGHT_EXECUTABLE_PATH` only to select an existing compatible executable. The [test](tests/browser.cjs) intercepts page requests locally. It checks layout, fallback, denial, missing pose, two real WebGL viewports, color change on selection, exit and re-entry using synthetic sessions.
+
+```sh
+node tests/browser.cjs chromium
+node tests/browser.cjs webkit
+```
+
+在现有 Node.js、Playwright 和对应浏览器环境中运行。页面请求在本地拦截。测试用模拟会话检查窄屏回退、拒权、姿态丢失、双视口 WebGL 绘制与变色、退出重入。真实设备的视图数量、实际输入、画面与舒适度另测。
+
 ## Manual scenarios · 人工复核
 
 Check that the skill appears in the project menu and is absent from an unrelated project with no other installation. Discovery alone does not test whether an agent selects the right skill. Try the PICO prompts below with and without `$pico-space-pro-dev` in separate sessions. Use the last three prompts without a prefix to check for over-triggering.

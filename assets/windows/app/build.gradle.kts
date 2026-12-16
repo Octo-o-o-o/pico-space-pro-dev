@@ -4,23 +4,36 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.0"
 }
 
-val spatialBom = providers.gradleProperty("windowPairSdk").getOrElse("6.3.4")
-require(spatialBom in setOf("6.3.4", "6.2.8")) { "Use 6.3.4 or 6.2.8 for this example." }
-val legacy = spatialBom == "6.2.8"
-
 android {
     namespace = "org.example.windowpair"
     compileSdk = 35
     defaultConfig {
-        applicationId = if (legacy) "org.example.windowpair.os62" else "org.example.windowpair"
+        applicationId = "org.example.windowpair"
         minSdk = 35
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
-        resValue("string", "app_name", if (legacy) "Window Pair 6.2" else "Window Pair")
         ndk { abiFilters.add("arm64-v8a") }
+        val preview = file("src/main/assets/models/card.glb").isFile
+        buildConfigField("boolean", "HAS_MODEL", preview.toString())
     }
-    buildFeatures { compose = true }
+    flavorDimensions += "platform"
+    productFlavors {
+        create("os63") {
+            dimension = "platform"
+            resValue("string", "app_name", "Window Pair")
+        }
+        create("os62") {
+            dimension = "platform"
+            applicationIdSuffix = ".os62"
+            resValue("string", "app_name", "Window Pair 6.2")
+        }
+    }
+    androidResources { noCompress.add("glb") }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -29,7 +42,8 @@ android {
 }
 
 dependencies {
-    implementation(platform("com.pico.spatial:bom:$spatialBom"))
+    add("os63Implementation", platform("com.pico.spatial:bom:6.3.4"))
+    add("os62Implementation", platform("com.pico.spatial:bom:6.2.8"))
     implementation("com.pico.spatial.core:core")
     implementation("com.pico.spatial.ui:platform")
     implementation("com.pico.spatial.ui:foundation")

@@ -31,6 +31,15 @@ Expect a sequence covering the packaged asset, entity lifetime, parent transform
 
 > $pico-space-pro-dev Review my WebXR demo. Separate the desktop fallback, headset session, per-eye drawing, selection and wearer feedback.
 
+## Start with an existing project
+
+Run the optional [inventory](scripts/inspect_project.py) from your project root with Python 3.9+. It reads source hints without invoking build tools or contacting a device. Check active modules and resolved versions separately. See [migration notes](references/routes.md) for exclusions.
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/inspect_project.py" .
+```
+
 ## Build the two-window example
 
 From your project root, use the installed skill to create a **new** directory. This uses Python 3.9+, JDK 17, Gradle 8.10.2 on PATH, Android SDK Platform 35 and Build Tools, cached dependencies and `apkanalyzer`. Set `ANDROID_HOME` to your SDK. No PICO CLI, Editor or headset is needed for the build.
@@ -38,14 +47,25 @@ From your project root, use the installed skill to create a **new** directory. T
 ```sh
 SKILL="$PWD/.agents/skills/pico-space-pro-dev"
 python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
-  (cd window-pair && gradle --offline :app:assembleDebug) &&
+  (cd window-pair && gradle --offline :app:assembleOs63Debug) &&
   python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
-    window-pair/app/build/outputs/apk/debug/app-debug.apk
+    --expect-sdk 6.3.4 --expect-package org.example.windowpair --pico-os 6.3 \
+    window-pair/app/build/outputs/apk/os63/debug/app-os63-debug.apk
 ```
 
-With an empty cache, allow dependency resolution explicitly before omitting `--offline`. The default build targets OS 6.3. For OS 6.2 use `-PwindowPairSdk=6.2.8` and recheck the resulting APK. This example's older design library adds an experimental flag, so expect exit 1 for that variant. Both builds write to the same output path.
+With an empty cache, allow dependency resolution explicitly before omitting `--offline`. This builds the OS 6.3 flavor. Use `:app:assembleOs62Debug` for OS 6.2. The two flavors have distinct IDs and output directories. The older design library adds an experimental key, so expect strict inspection to exit 1 for OS 6.2. Add `--model ./my-model.glb` to the creation command to preview your own self-contained GLB 2 in B.
 
 Once device testing is authorized, open A, increment its counter once, then open B and increment twice. Reopen A, close A from the main window and check that B still reads 2. See the [quickstart](references/quickstart.md) for the alternative official template and troubleshooting.
+
+## Try WebXR with just Python
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
+  python3 -m http.server 18765 --bind 127.0.0.1 --directory ./xr-probe
+```
+
+Open `http://127.0.0.1:18765/` in a browser on this computer. Press Ctrl+C in the terminal to stop serving. A desktop fallback is useful even without a headset. See [Web and engines](references/web-and-engines.md) for the separate session, rendering and input checks.
 
 ## Guides
 
@@ -71,9 +91,12 @@ The [script](scripts/inspect_apk.py) reads one local APK. Its JSON includes a SH
 
 | Exit | Meaning |
 |---|---|
-| 0 | Inspection succeeded. Without the optional flag this also covers a detected key |
-| 1 | Strict mode found `pico.spatial.use_experimental_api`, even if set to zero |
+| 0 | Read successfully with no comparisons requested, or all requested checks matched |
+| 1 | A comparison failed, including presence of `pico.spatial.use_experimental_api` in strict mode even if set to zero |
 | 2 | Check the input, command-line tools, JDK or manifest. No conclusion is available |
+| 3 | No mismatch was established, but at least one requested check is unknown |
+
+Use `--expect-package`, `--expect-sha256` and `--expect-sdk` for exact comparisons. `--pico-os 6.3` checks only the major and minor version floor of the packaged Kotlin Spatial SDK 6. Inspect each result in `checks`.
 
 Review the actual API calls and the final signed variant. Missing metadata cannot establish store eligibility. Empty library directories do not imply a 32-bit app. Inspect split APKs as a set. Signature, ZIP alignment, runtime behavior and comfort need separate checks.
 
