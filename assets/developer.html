@@ -137,6 +137,7 @@ let draft = {...empty};
 let step = 0;
 let en = !navigator.language.toLowerCase().startsWith('zh');
 let dirty = false;
+let importNumber = 0;
 const t = (zh, english) => en ? english : zh;
 const label = (id, zh, english) => { $(id).textContent = t(zh, english); };
 function node(tag, text, cls) {
@@ -224,10 +225,11 @@ function parseDraft(text) {
 const hasDetails = except => Object.keys(empty).some(k=>
   !['entity','region','route',except].includes(k) && draft[k]!==empty[k]);
 const scopedRole = () => ['app','finance','data'].includes(draft.role);
-function identified() {
+// A package that needs review for a new listing can still identify an existing app.
+function hasAppIdentity() {
   const pkg=draft.package.trim(), name=draft.appName.trim();
   return draft.appType && name && !problem('appName',draft.appName) &&
-    (draft.appType==='web' || (pkg && !problem('package',draft.package) && !packageNote(pkg)));
+    (draft.appType==='web' || (pkg && !problem('package',draft.package)));
 }
 function unlinkApp() {
   for (const key of ['appId','privacy','agreement','terms']) draft[key]='';
@@ -263,8 +265,11 @@ function field(key, title, hint='', wide=false, placeholder='') {
     if (key==='package') help.textContent=packageNote(control.value.trim()) || hint;
   }
   // Confirm once per edit, never on every keystroke of a fresh entry.
-  let original=control.value.trim();
-  control.addEventListener('focus',()=>{original=control.value.trim();});
+  let original=control.value.trim(), hadIdentity=hasAppIdentity();
+  control.addEventListener('focus',()=>{
+    original=control.value.trim();
+    hadIdentity=hasAppIdentity();
+  });
   control.addEventListener(choices[key]?'change':'input',()=>{
     if (control.value===draft[key]) return;
     if (['entity','region'].includes(key) && hasDetails()) {
@@ -289,7 +294,7 @@ function field(key, title, hint='', wide=false, placeholder='') {
       }
       original='';
     }
-    const linked=draft.appId || draft.privacy || draft.agreement || draft.terms || (scopedRole() && identified());
+    const linked=draft.appId || draft.privacy || draft.agreement || draft.terms || (scopedRole() && hadIdentity);
     const incompatible=key==='appType' && control.value==='web' && draft.package;
     if (incompatible || (changed && linked && ['appType','appName','package'].includes(key))) {
       if (!confirm(t('变更应用标识会清除 App ID、应用级角色记录和政策网址。切换到 Web 还会清除包名。继续吗？','Changing app identity clears the App ID, app-scoped role and policy links. Switching to Web also clears the package. Continue?'))) {
@@ -479,7 +484,7 @@ function update() {
     [1,present('organization') && valid('description') && valid('developerId'),t('组织资料','Organization details')],
     [1,d.qualification==='approved',t('资质通过记录','Recorded approval')],
     [1,editor,t('可编辑版本的角色','Release editor role')],
-    [2,identified(),t('应用名称、类型与标识','App name, type and identifier')],
+    [2,hasAppIdentity() && !packageNote(d.package.trim()),t('应用名称、类型与标识','App name, type and identifier')],
     [2,present('appId'),t('平台分配的 App ID','Assigned App ID')],
     [3,credits && present('email') && valid('website'),t('开发者、发行商和联系方式','Credits and contact details')],
     [3,present('privacy') && valid('terms') && valid('agreement'),t('隐私政策及协议网址','Privacy and agreement URLs')]
@@ -519,21 +524,32 @@ function discard() {
   return !dirty || confirm(t('放弃未保存的更改吗？','Discard unsaved changes?'));
 }
 $('language').onclick=()=>{en=!en;feedback();render();};
-$('reset').onclick=()=>{if (discard()) {draft={...empty};dirty=false;go(0);}};
+$('reset').onclick=()=>{
+  if (!discard()) return;
+  importNumber++;
+  $('file').value='';
+  draft={...empty};
+  dirty=false;
+  go(0);
+};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
   const file=$('file').files[0];
   if (!file) return;
+  const current=++importNumber;
   try {
     if (file.size>32768) throw Error();
-    const data=parseDraft(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+    const bytes=await file.arrayBuffer();
+    if (current!==importNumber) return;
+    const data=parseDraft(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
     if (!discard()) return;
     draft=data;dirty=false;go(0);
     feedback(t('已在本机打开草稿。请复核组织和应用，官网状态需另行确认。','Opened locally. Check the organization and app. Verify status separately on PICO.'));
   } catch {
+    if (current!==importNumber) return;
     feedback(t('无法导入。请使用本工具的 UTF-8 JSON 草稿（最多 32 KB），检查字段和格式。','Import failed. Use this tool’s UTF-8 JSON draft (up to 32 KB) and check its fields.'),true);
   } finally {
-    $('file').value='';
+    if (current===importNumber) $('file').value='';
   }
 };
 $('back').onclick=()=>go(step-1);

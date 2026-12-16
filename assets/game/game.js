@@ -304,11 +304,13 @@
       visibility();
       session.requestAnimationFrame(frame);
     } catch {
-      entering = false;
       if (session) {
+        // Setup may finish after this session ended and a new request started.
+        if (!current()) return;
         failure = text.blocked;
         await end();
       } else {
+        entering = false;
         message(text.blocked);
         update();
       }

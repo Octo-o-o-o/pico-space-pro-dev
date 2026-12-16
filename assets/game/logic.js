@@ -51,8 +51,9 @@ const Tide = (() => {
 
   function targetRay(frame, source, space) {
     if (!source?.targetRaySpace) return null;
-    const m = frame.getPose(source.targetRaySpace, space)?.transform.matrix;
-    return m ? {origin: [m[12],m[13],m[14]], direction: unit([-m[8],-m[9],-m[10]])} : null;
+    const m = frame.getPose(source.targetRaySpace, space)?.transform?.matrix;
+    if (m?.length !== 16 || !m.every(Number.isFinite) || !(m[8] || m[9] || m[10])) return null;
+    return {origin: [m[12],m[13],m[14]], direction: unit([-m[8],-m[9],-m[10]])};
   }
 
   // Ray/sphere intersection. Reject targets behind the player and prefer the front-most one.
@@ -63,7 +64,7 @@ const Tide = (() => {
       const delta = sub(target.point, ray.origin);
       const t = dot(delta, ray.direction);
       const h = target.radius**2 - (dot(delta, delta) - t*t);
-      if (h < 0 || t <= 0) continue;
+      if (!Number.isFinite(h) || h < 0 || t <= 0) continue;
       const distance = Math.max(0, t - Math.sqrt(h));
       if (!best || distance < best.distance) best = {...target, distance};
     }

@@ -136,6 +136,38 @@ async function check(browser) {
   const windows={...data,description:'Text "appId": \\\\ \r\n第二行'};
   await load(Buffer.from('\uFEFF'+JSON.stringify(windows,null,2).replaceAll('\n','\r\n')));
   assert.deepEqual(await save(),{...windows,description:windows.description.replace('\r\n','\n')});
+  // Finish an older read after a newer file or a reset has already been chosen.
+  async function slowImport() {
+    await page.evaluate(() => {
+      const read=File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer=function() {
+        File.prototype.arrayBuffer=read;
+        return new Promise(resolve=>{window.finishRead=()=>resolve(read.call(this));});
+      };
+      const input=document.getElementById('file');
+      const change=input.onchange;
+      input.onchange=function(event) {
+        input.onchange=change;
+        window.pendingImport=change.call(input,event);
+      };
+    });
+    await el('file').setInputFiles({name:'earlier.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({...data,organization:'Earlier draft'}))});
+    await page.waitForFunction(()=>!!window.finishRead);
+  }
+  const finishImport = () => page.evaluate(async()=>{
+    window.finishRead();
+    delete window.finishRead;
+    await window.pendingImport;
+  });
+  await slowImport();
+  await load(data);
+  await finishImport();
+  assert.deepEqual(await snapshot(),data,'A late read must not replace the newer draft');
+  await slowImport();
+  await action('reset');
+  await finishImport();
+  assert.equal((await snapshot()).organization,'','A late read must not undo Reset');
   await load(data);
   await step(2);
   for (const key of ['organization','developerId']) {
@@ -167,6 +199,19 @@ async function check(browser) {
     assert.equal(await el('count').innerText(),'6 / 7');
     assert.match(await el('packageHelp').innerText(),/受限|示例/);
     assert.equal((await snapshot()).package,pkg);
+  }
+  // A legacy package can identify an existing app even if it needs review for a new listing.
+  for (const [role,pkg] of [['app','org.example.Orbit'],['finance','com.test.orbit'],['data','org.example.lightgrove']]) {
+    const legacy={...data,role,package:pkg,appId:'',privacy:''};
+    await load(legacy);
+    await step(3);
+    page.once('dialog',d=>d.dismiss());
+    await fill('package','org.example.second');
+    assert.deepEqual(await snapshot(),legacy,'Cancelling must keep the original app and role');
+    page.once('dialog',d=>d.accept());
+    await fill('package','org.example.second');
+    assert.equal((await snapshot()).role,'unknown','A different app needs a fresh role check');
+    await save();
   }
   await load(data);
   await step(3);

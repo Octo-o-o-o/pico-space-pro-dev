@@ -75,7 +75,8 @@ python3 -B scripts/inspect_apk.py app.apks --bundletool ./bundletool-all.jar \
   --device-spec ./device.json --require-launcher --check-signature --check-alignment
 ```
 
-- `--java` 指定 Java 程序。AAB 可加 `--aapt2` 指向匹配的本地工具。AAB 在临时目录中生成设备选择集。若没有指定签名材料或可用的调试密钥，bundletool 可能输出未签名 APK。生成过程的临时签名也不能代表分发身份，因此此模式拒绝签名比对。正式身份应核对分发的 APK 或已签名 APKS 选出的成员。
+- `--java` 指定 Java 程序。AAB 可加 `--aapt2` 指向匹配的本地工具。检查脚本在临时目录中生成设备选择集，并隔离用户目录。生成的 APK 可能未签名或使用临时调试签名，因此此模式拒绝签名比对。正式身份应核对分发的 APK 或已签名 APKS 选出的成员。
+- 手动运行 `bundletool build-apks` 时，省略签名参数仍可能用到本机默认调试密钥。用临时密钥做实验时，同时隔离进程的用户主目录、Android 用户目录和 JVM 的 `user.home`。在本地核对所选密钥及成品证书。macOS 上使用 bundletool 1.17.2 实测，保留原进程的 `HOME` 时，即使传入 `-Duser.home` 仍选到了默认调试密钥。
 - `source.sha256` 和 `--expect-sha256` 指向输入归档，顶层 `sha256` 指向选出的 base。保留 `source.device_spec_sha256` 与 `source.bundletool_sha256` 便于复测。每份报告只覆盖一组设备条件，其他 ABI、语言、可选模块和渠道需单独判断。
 
 ## 二、指定设备并只读核实

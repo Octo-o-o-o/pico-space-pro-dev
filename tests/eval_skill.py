@@ -11,8 +11,19 @@ CASES = Path(__file__).with_name("skill-cases.json")
 SKILL = "$pico-space-pro-dev"
 
 
+def read_json(data):
+    """Conflicting observations must never collapse to the last reported value."""
+    def unique(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate JSON field in evaluation input.")
+        return fields
+
+    return json.loads(data, object_pairs_hook=unique)
+
+
 def suite(explicit=False):
-    rows = json.loads(CASES.read_text(encoding="utf-8"))
+    rows = read_json(CASES.read_text(encoding="utf-8"))
     cases = {case["id"]: case for case in rows}
     if len(cases) != len(rows) or not all(
         type(c.get("trigger")) is bool and c.get("checks") and c.get("prompt")
@@ -33,7 +44,7 @@ def observe(adapter, prompt):
                                capture_output=True, timeout=240)
     if completed.returncode:
         raise ValueError(f"Adapter failed on {prompt['id']} with exit {completed.returncode}.")
-    result = json.loads(completed.stdout)
+    result = read_json(completed.stdout)
     if not isinstance(result, dict) or result.get("id") != prompt["id"]:
         raise ValueError("Expected one observation with the same prompt ID.")
     return result
@@ -105,7 +116,7 @@ def main(argv=None):
                     raise ValueError("Expected a trusted Python adapter.")
                 rows = [observe(path, item) for item in batch]
             else:
-                rows = json.loads(path.read_text(encoding="utf-8-sig"))
+                rows = read_json(path.read_text(encoding="utf-8-sig"))
             code, data = score(cases, rows, args.trigger_only)
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
         parser.error(str(exc))

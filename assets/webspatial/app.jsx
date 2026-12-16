@@ -8,36 +8,49 @@ const t = (en, cn) => zh ? cn : en;
 const minute = 60000;
 const pad = n => String(n).padStart(2,'0');
 
+function countdown(duration) {
+  const wallEnd = Date.now() + duration;
+  let end = performance.now() + duration;
+  return {
+    read() {
+      const now = performance.now();
+      // Keep time spent asleep even if the wall clock is later moved back.
+      end = Math.min(end, now + (wallEnd - Date.now()));
+      return Math.max(0, end - now);
+    }
+  };
+}
+
 function Watch({flat}) {
   const [length, setLength] = useState(15);
   const [left, setLeft] = useState(length*minute);
-  const [end, setEnd] = useState(null);
-  const running = end !== null;
+  const [timer, setTimer] = useState(null);
+  const running = timer !== null;
   const complete = left === 0;
 
   function setDuration(n) {
-    setEnd(null);
+    setTimer(null);
     setLength(n);
     setLeft(n*minute);
   }
   function toggle() {
     if (running) {
-      setLeft(Math.max(0, end - Date.now()));
-      setEnd(null);
+      setLeft(timer.read());
+      setTimer(null);
     } else {
       const remain = left || length*minute;
       setLeft(remain);
-      setEnd(Date.now()+remain);
+      setTimer(countdown(remain));
     }
   }
 
   useEffect(() => {
-    if (end === null) return;
+    if (!timer) return;
     const sync = () => {
       // Reconcile after a hidden or frozen window. Never count interval callbacks.
-      const remaining = Math.max(0, Math.min(length*minute, end - Date.now()));
+      const remaining = timer.read();
       setLeft(remaining);
-      if (remaining === 0) setEnd(null);
+      if (remaining === 0) setTimer(null);
     };
     const id = setInterval(sync, 250);
     document.addEventListener('visibilitychange',sync);
@@ -47,7 +60,7 @@ function Watch({flat}) {
       document.removeEventListener('visibilitychange',sync);
       window.removeEventListener('pageshow',sync);
     };
-  },[end,length]);
+  },[timer]);
 
   const remaining = Math.ceil(left/1000);
   const time = pad(Math.floor(remaining/60))+':'+pad(remaining%60);

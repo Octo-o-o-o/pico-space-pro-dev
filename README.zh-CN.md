@@ -130,7 +130,9 @@ open ".agents/skills/pico-space-pro-dev/assets/developer.html"
 Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
 ```
 
-将明文 JSON 保存在仓库外。认证通过后导入草稿，选“已有开发者账号”，按控制台记录状态。“切换组织”会清空原组织资料。“沿用组织，另起应用草稿”会保留组织和联系方式，清空原应用标识、应用级角色记录和政策网址。助手可离线使用。登录、实名、协议确认、邮箱绑定和提交由本人在官网完成。详见[开发者与组织接入](references/developer.md)。
+将明文 JSON 保存在仓库外。认证通过后导入草稿，选“已有开发者账号”，按控制台记录状态。连续选择多个草稿时，以最后一次选择为准。“清空”会取消尚未完成的导入。
+
+“切换组织”会清空原组织资料。“沿用组织，另起应用草稿”会保留组织和联系方式，清空原应用标识、应用级角色记录和政策网址。助手可离线使用。登录、实名、协议确认、邮箱绑定和提交由本人在官网完成。详见[开发者与组织接入](references/developer.md)。
 
 > $pico-space-pro-dev 我已有 PICO 个人组织，要在 Windows 上接手现有空间应用。帮我检查本机开发者草稿和 APK 的关联，不输出 ID 或邮箱，不新建应用。
 

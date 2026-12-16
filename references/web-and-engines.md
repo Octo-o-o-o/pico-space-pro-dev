@@ -55,7 +55,7 @@ python3 -B "$SKILL/scripts/create_example.py" webspatial ./tide-desk &&
   python3 -m http.server 18765 --bind 127.0.0.1 --directory ./tide-desk/dist
 ```
 
-[React 入口](../assets/webspatial/app.jsx)锁定 [WebSpatial React SDK](https://registry.npmjs.org/@webspatial%2freact-sdk/latest) 与 Core 2.0.0。JSX 使用 SDK runtime。对照 `SpatialBoot`、`enable-xr` 和 [`--xr-back`](https://webspatial.dev/docs/api/react-sdk/css-api/back)。[构建脚本](../assets/webspatial/build.cjs)生成 PWA 图标和静态包。只服务 `dist`，访问 `http://127.0.0.1:18765/` 和 `/?flat`。确认选时长、开始、暂停、继续、重置、后台恢复和到时状态。计时以截止时间校准，刷新页面会重置。独立 Web App 另查层次、交互和窗口恢复。
+[React 入口](../assets/webspatial/app.jsx)锁定 [WebSpatial React SDK](https://registry.npmjs.org/@webspatial%2freact-sdk/latest) 与 Core 2.0.0。JSX 使用 SDK runtime。对照 `SpatialBoot`、`enable-xr` 和 [`--xr-back`](https://webspatial.dev/docs/api/react-sdk/css-api/back)。[构建脚本](../assets/webspatial/build.cjs)生成 PWA 图标和静态包。只服务 `dist`，访问 `http://127.0.0.1:18765/` 和 `/?flat`。确认选时长、开始、暂停、继续、重置、后台恢复和到时状态。计时同时核对系统时间和单调时钟，后台恢复时按截止时间校准，时钟回拨和暂停都不应增加剩余时间。刷新页面会重置。独立 Web App 另查层次、交互和窗口恢复。
 
 ## Unity、Unreal、Native OpenXR
 

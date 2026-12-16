@@ -130,7 +130,9 @@ open ".agents/skills/pico-space-pro-dev/assets/developer.html"
 Start-Process -FilePath (Resolve-Path -LiteralPath ".\.agents\skills\pico-space-pro-dev\assets\developer.html").Path
 ```
 
-Save the plain-text JSON outside Git. After qualification, import the draft, choose **Existing developer** and record the status shown in the console. **Switch organization** clears the old profile. **Reuse organization for another app** keeps the organization and contact details but clears app identifiers, scoped roles and policy links. The editor works offline. Complete sign-in, identity checks, agreements, email verification and submission on PICO. See the [developer guide](references/developer.md).
+Save the plain-text JSON outside Git. After qualification, import the draft, choose **Existing developer** and record the status shown in the console. If you select several drafts in quick succession, only the last one can load. Reset cancels any pending import.
+
+**Switch organization** clears the old profile. **Reuse organization for another app** keeps the organization and contact details but clears app identifiers, scoped roles and policy links. The editor works offline. Complete sign-in, identity checks, agreements, email verification and submission on PICO. See the [developer guide](references/developer.md).
 
 > $pico-space-pro-dev I have an individual PICO organization. Compare an existing Spatial APK with my local draft on Windows. Keep the IDs and email private and leave the console unchanged.
 

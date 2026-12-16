@@ -1,10 +1,12 @@
 """Evaluate the scorer on controlled observations. These are not agent results."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from eval_skill import SKILL, observe, prompts, score, suite
+from eval_skill import SKILL, main, observe, prompts, score, suite
 
 
 class EvaluationTests(unittest.TestCase):
@@ -48,6 +50,25 @@ class EvaluationTests(unittest.TestCase):
                      [dict(record,checks={"ignored":True})],{}):
             with self.assertRaises(ValueError):
                 score(cases,data)
+
+    def test_duplicate_evidence_is_an_input_error_even_for_escaped_keys(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "review.json"
+            adapter = Path(folder) / "adapter.py"
+            for fields in (r'"activated":false,"activ\u0061ted":true',
+                           r'"checks":{"floor":false,"floor":true}',
+                           r'"checks":{"floor":false},"checks":{"floor":true}'):
+                row = '{"id":"a01","answer":"PRIVATE",' + fields + '}'
+                source.write_text("[" + row + "]", encoding="utf-8")
+                out, err = io.StringIO(), io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as result:
+                    main(["score", str(source)])
+                self.assertEqual(result.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertNotIn("PRIVATE", err.getvalue())
+                adapter.write_text(f"print({row!r})\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Duplicate"):
+                    observe(adapter, {"id": "a01", "prompt": "test"})
 
     def test_local_adapter_contract_and_report_redaction(self):
         cases = suite()

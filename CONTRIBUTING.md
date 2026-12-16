@@ -143,7 +143,7 @@ python3 -B tests/eval_skill.py score ../explicit.json --explicit
 [{"id":"a01","activated":true,"checks":{"floor":true,"artifact":true,"scope":true}}]
 ```
 
-`score` 和 `run` 可加 `--trigger-only`，只统计触发，不代表行为合格。退出 0 表示本轮所需证据齐备且通过，1 为发现错误，2 为输入或适配器异常，3 为尚有未知或未运行。没有真实观测时不能用关键词或示例答案代替。
+`score` 和 `run` 可加 `--trigger-only`，只统计触发，不代表行为合格。退出 0 表示本轮所需证据齐备且通过，1 为发现错误，2 为输入或适配器异常，3 为尚有未知或未运行。同一场景只能有一条观测，JSON 对象内的重复键也会导致输入错误。没有真实观测时不能用关键词或示例答案代替。
 
 For a trusted local client adapter, run `python3 -B tests/eval_skill.py run ../observer.py`. Each invocation receives one UTF-8 JSON object containing `id` and `prompt` on stdin. It returns one observation object with the same ID on stdout. Use an isolated session per case. Supply no rubric to the responding agent. The scorer itself makes no model requests. Review any adapter's permissions, side effects, data handling and costs separately.
 

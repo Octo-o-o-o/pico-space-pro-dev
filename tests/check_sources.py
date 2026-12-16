@@ -16,7 +16,7 @@ HOSTS = {
     "developer.picoxr.com", "developer.android.com", "github.com", "webspatial.dev",
     "developer.mozilla.org", "learn.chatgpt.com",
     "agentskills.io", "registry.npmjs.org", "artifact.bytedance.com", "www.w3.org",
-    "docs.gradle.org", "gradle.org", "services.gradle.org", "docs.unity3d.com",
+    "docs.gradle.org", "gradle.org", "services.gradle.org", "docs.unity3d.com", "docs.npmjs.com",
 }
 VERSIONS = {
     "https://artifact.bytedance.com/repository/Volcengine/com/pico/spatial/bom/maven-metadata.xml": "6.3.4",

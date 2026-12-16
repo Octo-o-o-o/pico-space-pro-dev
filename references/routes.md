@@ -27,6 +27,8 @@ python3 -B "$SKILL/scripts/inspect_project.py" .
 2. 多项目先定位实际目标、模块、variant、启动入口和用户改动。检查 Wrapper、版本锁、签名来源、API、ABI、原始构建与关键行为。先审查陌生项目的构建逻辑。Unity 对照包锁和当前 Loader，Web 区分网页、WebXR 与 WebSpatial，详见[引擎路线](web-and-engines.md)。
 3. 手机应用先测现有 2D 路径。需要空间功能再选择独立模块、flavor 或源集，保留手机入口和签名。将 SpatialUI 依赖和下文的排除规则限定到空间实现，避免影响共享库或手机构建。分别构建原版与空间版，核对安装 ID、清单合并和依赖图，回归输入、导航、外部服务、暂停恢复与关闭。未验证的分支单列。
 
+遇到 [npm 锁文件](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/)，`web_lock` 汇总同一文件里的嵌套依赖和工作区安装记录，保留同一 SDK 的多个版本。先查目标应用的 `package.json` 和实际解析路径。根锁文件里出现 2.x 时，子应用仍可能使用 1.x。
+
 盘点默认跳过技能的示例目录、隐藏目录、构建缓存、`samples` 和 `examples` 等。可直接传目标样例根目录。`omitted_files_or_directories` 与 `omission_reasons` 列出遍历时遇到的链接、不可读文件、无效 UTF-8、元数据解析失败或超限等，不逐项列出默认排除的目录。单文件上限 512 KiB，`package-lock.json` 上限 4 MiB。对缺失候选手动核对相应文件。共享报告前去掉内部路径。
 
 ## 版本判定

@@ -12,6 +12,17 @@ assert.equal(T.nearest({...ray,direction:[0,0,1]},[far,target]),null);
 assert.equal(T.nearest(null,[target]),null);
 assert.equal(T.targetRay({}, {}, {}),null);
 assert.equal(T.targetRay({getPose:()=>null},{targetRaySpace:{}},{}),null);
+const input = {targetRaySpace:{}};
+const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+function poseRay(matrix) {
+  return T.targetRay({getPose:()=>({transform:{matrix}})},input,{});
+}
+assert.equal(T.nearest(poseRay(new Float32Array(identity)),[target]).id,0);
+for (const matrix of [[],identity.slice(0,12),identity.map((v,i)=>i===8 ? NaN : v),
+                      identity.map((v,i)=>i===13 ? Infinity : v),new Float32Array(16)]) {
+  assert.equal(poseRay(matrix),null,'An unusable tracking sample must not produce a ray');
+}
+assert.equal(T.nearest({...ray,direction:[NaN,0,0]},[target]),null);
 assert.equal(T.nearest({...ray,origin:[1,1,0]},[target]),null);
 for (const [w,h] of [[320,568],[384,854],[430,932],[480,660],[520,520],[640,741],[900,414],
                      [768,1024],[1080,1080],[1366,768],[1920,1080],[3840,1440]]) {

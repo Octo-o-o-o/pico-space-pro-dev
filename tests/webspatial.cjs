@@ -24,11 +24,16 @@ async function run() {
       }
       return route.fulfill({path:path.join(directory,name)});
     });
-    // Only advance the fixture's wall clock, including a gap without timer callbacks.
+    // Model sleep and clock adjustments independently of runner speed.
     await page.addInitScript(()=>{
-      let ms = 1750000000000;
+      let ms = 1750000000000, elapsed = 0;
       Date.now = () => ms;
-      window.advance = delta => { ms += delta; document.dispatchEvent(new Event('visibilitychange')); };
+      Object.defineProperty(performance,'now',{value:()=>elapsed});
+      window.advance = (delta, tick=0) => {
+        ms += delta;
+        elapsed += tick;
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
     });
     const time = async value => page.waitForFunction(v=>document.querySelector('output')?.textContent===v,value);
     const click = name => page.getByRole('button',{name,exact:true}).click();
@@ -42,9 +47,13 @@ async function run() {
     assert.ok(await page.getByRole('button',{name:'25 min'}).isDisabled());
     await page.evaluate(()=>window.advance(2300));
     await time('04:58');
+    await page.evaluate(()=>window.advance(-62000));
+    await page.evaluate(()=>window.advance(1000,1000));
+    await time('04:57');
     await click('Pause');
+    await time('04:57');
     await page.evaluate(()=>window.advance(92000));
-    await time('04:58');
+    await time('04:57');
     await click('Resume');
     await page.getByText('Focusing').waitFor();
     await page.evaluate(()=>window.advance(300000));

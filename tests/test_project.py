@@ -1,5 +1,6 @@
 """Project evidence must never execute the inspected workspace or promote a hint to a fact."""
 
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -133,6 +134,34 @@ class InventoryTests(unittest.TestCase):
         for token in ["EngineAssociation 5.8", "PICOXR disabled", "OpenXR enabled", "1.14.0-pre.1"]:
             self.assertIn(token, str(report))
         self.assertNotIn("PrivateProject", str(report))
+
+    def test_npm_lock_includes_nested_versions_without_parent_or_child_names(self):
+        packages = {
+            "node_modules/@webspatial/react-sdk": {"version": "2.0.0"},
+            "node_modules/@webspatial/react-sdk/node_modules/PrivateUI": {"version": "1.2.3"},
+            "node_modules/PrivateUI/node_modules/@webspatial/react-sdk": {"version": "1.7.0"},
+            "apps/PrivateApp/node_modules/@webspatial/core-sdk": {"version": "2.0.0"},
+            "apps/PrivateApp/node_modules/three": {"version": "0.180.0"},
+            "apps/PrivateApp/node_modules/PrivateAlias": {"name": "@types/webxr", "version": "0.5.0"},
+        }
+        self.write("site/package-lock.json", json.dumps({"lockfileVersion": 3, "packages": packages}))
+        report = inventory(self.root)
+        self.assertEqual(report["candidates"], [{"kind": "web", "root": "site"}])
+        self.assertEqual(report["evidence"][0]["hints"], [
+            "@types/webxr 0.5.0", "@webspatial/core-sdk 2.0.0", "@webspatial/react-sdk 1.7.0",
+            "@webspatial/react-sdk 2.0.0", "three 0.180.0",
+        ])
+        self.assertNotIn("Private", str(report))
+
+    def test_legacy_npm_lock_follows_dependencies_and_rejects_bad_tables(self):
+        self.write("legacy/package-lock.json", json.dumps({"lockfileVersion": 1, "dependencies": {
+            "PrivateUI": {"dependencies": {"@react-three/xr": {"version": "6.6.0"}}}
+        }}))
+        self.write("broken/package-lock.json", '{"packages":[]}')
+        report = inventory(self.root)
+        self.assertEqual(report["candidates"], [{"kind": "web", "root": "legacy"}])
+        self.assertEqual(report["evidence"][0]["hints"], ["@react-three/xr 6.6.0"])
+        self.assertEqual(report["omission_reasons"], {"broken/package-lock.json": "invalid_metadata"})
 
     def test_gradle_wrapper_modules_prerelease_and_comments(self):
         self.write("gradle/wrapper/gradle-wrapper.properties",

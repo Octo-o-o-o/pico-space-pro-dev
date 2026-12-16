@@ -29,6 +29,7 @@ function runtime() {
     updateRenderState(options) { this.layer = options.baseLayer; }
     async requestReferenceSpace(name) {
       if (name!=='local'||test.noSpace) throw new DOMException('Unavailable','NotSupportedError');
+      if (test.delaySpace) return new Promise((_,reject)=>{ test.rejectSpace=reject; });
       return {};
     }
     requestAnimationFrame(cb) { this.frame = cb; }
@@ -84,6 +85,7 @@ function runtime() {
     async requestSession(mode) {
       test.entered++;
       if (mode!=='immersive-vr'||test.deny) throw new DOMException('Denied','NotAllowedError');
+      if (test.delayEntry) await new Promise(resolve=>{ test.allowEntry=resolve; });
       const session = test.session = new Session();
       test.sessions.push(session);
       return session;
@@ -184,6 +186,21 @@ async function run() {
     await xr.addInitScript(runtime);
     await xr.goto(url+'?lang=en');
     await xr.waitForSelector('#vr');
+    for (let i=0;i<6;i++) {
+      await xr.keyboard.press('ArrowRight');
+      await xr.keyboard.press('Enter');
+    }
+    await xr.waitForSelector('#finish');
+    for (const [width,height] of [[320,568],[430,650],[568,320],[640,360],[1000,440]]) {
+      await xr.setViewportSize({width,height});
+      const won = await xr.locator('#finish').boundingBox();
+      const vr = await xr.locator('#vr').boundingBox();
+      assert.ok(won.y>=0 && won.x>=0 && won.x+won.width<=width &&
+        (won.y+won.height<=vr.y || won.x+won.width<=vr.x),
+        'VR entry overlaps the win panel at '+width+'x'+height);
+    }
+    await xr.click('#again');
+    assert.equal(await score(xr),0);
     assert.equal(await xr.evaluate(()=>window.lab.entered),0);
     await xr.evaluate(()=>{lab.deny=true;});
     await xr.click('#vr');
@@ -228,6 +245,24 @@ async function run() {
     await xr.evaluate(()=>{ lab.session.select(1); lab.session.dispatchEvent(new Event('end')); });
     assert.equal(await score(xr),0);
     await xr.click('#vr');
+    await xr.waitForFunction(()=>lab.session?.frame);
+    await xr.evaluate(()=>lab.session.dispatchEvent(new Event('end')));
+    assert.ok(await xr.isEnabled('#vr'));
+    // A cancelled session can reject its pending reference space after the next request.
+    await xr.evaluate(()=>{lab.delaySpace=true;});
+    await xr.click('#vr');
+    await xr.waitForFunction(()=>!!lab.rejectSpace);
+    await xr.evaluate(()=>{
+      lab.session.dispatchEvent(new Event('end'));
+      lab.delaySpace=false;
+      lab.delayEntry=true;
+    });
+    await xr.click('#vr');
+    await xr.waitForFunction(()=>!!lab.allowEntry);
+    await xr.evaluate(()=>lab.rejectSpace(new DOMException('Ended','InvalidStateError')));
+    await xr.keyboard.press('p');
+    assert.ok(await xr.isHidden('#menu'),'A late rejection must not re-enable desktop input during VR entry');
+    await xr.evaluate(()=>lab.allowEntry());
     await xr.waitForFunction(()=>lab.session?.frame);
     await xr.evaluate(()=>lab.session.dispatchEvent(new Event('end')));
     assert.ok(await xr.isEnabled('#vr'));

@@ -32,26 +32,54 @@ def uncomment(text):
     return COMMENT.sub(lambda m: m.group("string") or " " + "\n" * m[0].count("\n"), text)
 
 
-def package_hints(obj, unity=False, lock=False):
-    if not isinstance(obj, dict):
-        raise ValueError("Expected a package object")
-    xr, engines = set(), set()
+def dependency_entries(obj, unity, lock):
+    if lock and not unity and "packages" in obj:
+        # npm v2/v3 keys describe install locations. Keep all versions, never the
+        # containing workspace or another dependency's node_modules path.
+        if not isinstance(obj["packages"], dict):
+            raise ValueError("Expected an npm package table")
+        for path, item in obj["packages"].items():
+            _, marker, key = ("/" + path).rpartition("/node_modules/")
+            if marker:
+                if not isinstance(item, dict):
+                    raise ValueError("Expected an npm lock entry")
+                yield item.get("name", key), item
+        return
+    if lock and not unity:
+        # npm v1 represents nested installations as a dependency tree.
+        pending = [obj.get("dependencies", {})]
+        while pending:
+            deps = pending.pop()
+            if not isinstance(deps, dict):
+                raise ValueError("Expected an npm dependency tree")
+            for key, item in deps.items():
+                yield key, item
+                if isinstance(item, dict) and "dependencies" in item:
+                    pending.append(item["dependencies"])
+        return
     for field in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
         deps = obj.get(field, {})
         if not isinstance(deps, dict):
             raise ValueError("Expected a dependency object")
-        for key, version in deps.items():
-            relevant = (key.startswith(UNITY_PREFIXES) if unity
-                        else key.startswith("@webspatial/") or key in {"@react-three/xr", "@types/webxr"})
-            if not relevant and (unity or key not in ENGINES):
-                continue
-            if not re.fullmatch(r"[@a-zA-Z0-9_./-]{1,80}", key):
-                continue
-            if lock and isinstance(version, dict):
-                version = version.get("version")
-            # File paths, registry URLs and Git references are not public version evidence.
-            value = version if isinstance(version, str) and re.fullmatch(r"[~^]?" + VERSION, version) else "unresolved"
-            (xr if relevant else engines).add(f"{key} {value}")
+        yield from deps.items()
+
+
+def package_hints(obj, unity=False, lock=False):
+    if not isinstance(obj, dict):
+        raise ValueError("Expected a package object")
+    xr, engines = set(), set()
+    for key, version in dependency_entries(obj, unity, lock):
+        if not isinstance(key, str) or len(key) > 80 or not re.fullmatch(r"(?:@[\w.-]+/)?[\w.-]+", key, re.ASCII):
+            continue
+        relevant = (key.startswith(UNITY_PREFIXES) if unity
+                    else key.startswith("@webspatial/") or key in {"@react-three/xr", "@types/webxr"})
+        if not relevant and (unity or key not in ENGINES):
+            continue
+        if lock and isinstance(version, dict):
+            version = version.get("version")
+        # File paths, registry URLs and Git references are not public version evidence.
+        value = version if isinstance(version, str) and re.fullmatch(r"[~^]?" + VERSION, version) else "unresolved"
+        (xr if relevant else engines).add(f"{key} {value}")
     return sorted(xr), sorted(engines)
 
 
@@ -177,9 +205,6 @@ def inventory(root):
         elif name in ("package.json", "package-lock.json"):
             locked = name == "package-lock.json"
             obj = json.loads(read(path, 4 * 1024 * 1024 if locked else LIMIT))
-            if locked and isinstance(obj, dict) and isinstance(obj.get("packages"), dict):
-                obj = {"dependencies": {key[len("node_modules/"):]: item for key, item in obj["packages"].items()
-                                        if key.startswith("node_modules/")}}
             xr, engines = package_hints(obj, lock=locked)
             if xr or engines:
                 record(path, "web_lock" if locked else "web_dependencies", sorted(xr + engines))
