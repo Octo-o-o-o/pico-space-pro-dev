@@ -12,13 +12,14 @@
   small { color: #2b6565; font-weight: 700; letter-spacing: .15em }
   #icon { width: 100%; aspect-ratio: 1; position: relative; overflow: hidden;
           box-shadow: 0 24px 48px #082f3630; border-radius: 50%; touch-action: pan-y }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100% }
-  canvas + canvas { filter: drop-shadow(0 8px 11px #00152447) }
+  #icon > * { position: absolute; inset: 0; width: 100%; height: 100% }
+  #icon canvas { filter: drop-shadow(0 8px 11px #00152447) }
   nav, label { display: flex; gap: 8px; align-items: center; margin: 20px 0 }
   nav button { flex: 1; min-width: 0; padding: 10px 6px; line-height: 1.25 }
   button { min-height: 50px; padding: 10px 16px; color: inherit; border: 0; background: #fff;
     border-radius: 16px; font: inherit; font-weight: 600; cursor: pointer }
   button[aria-pressed=true] { background: #104952; color: white }
+  button:disabled { opacity: .6; cursor: wait }
   button:hover { box-shadow: 0 2px 8px #00152426 }
   #save { display: grid; gap: 8px; margin: 16px 0 }
   #save button { display: flex; justify-content: space-between; align-items: center }

@@ -50,7 +50,7 @@ python3 -B scripts/inspect_apk.py "$APK" --expect-package "$APP_ID" \
 
 ### 制作两层或三层图标对照
 
-用本机浏览器打开[图标工具](../assets/icons/index.html)，选择 Light Grove、Window Pair 或 Hand Signal，预览图层错位。把每一层分别保存到同一新目录，保留下载文件名。做两层对照时先勾选“将两个前景合为一层”，再导出两张图。原生样例自带 Android 矢量图标，导出文件不会自动改写工程或提交素材。
+用支持 `CompressionStream` 的本机浏览器打开[图标工具](../assets/icons/index.html)。背景直接编码成不带透明通道的 RGB PNG，预览与下载使用同一份数据。选择 Light Grove、Window Pair 或 Hand Signal，预览图层错位。把每一层分别保存到同一新目录，保留下载文件名。做两层对照时先勾选“将两个前景合为一层”，再导出两张图。原生样例自带 Android 矢量图标，导出文件不会自动改写工程或提交素材。
 
 ```sh
 python3 -B scripts/inspect_icons.py ./layers

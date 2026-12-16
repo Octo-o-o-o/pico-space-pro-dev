@@ -19,9 +19,53 @@ const shapes = {
      ['#15253d','M43 51h38v5h-38zM43 63h23v5h-23z']]
   ]
 };
+// Some browsers perturb canvas pixels when a page reads them back. Encode the
+// gradient as RGB (no alpha channel) and show the very file that we download.
+function pngChunk(name, data) {
+  const bytes = new Uint8Array(12+data.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0,data.length);
+  bytes.set(new TextEncoder().encode(name),4);
+  bytes.set(data,8);
+  let crc = 0xffffffff;
+  for (const byte of bytes.subarray(4,-4)) {
+    crc ^= byte;
+    for (let i=0;i<8;i++) crc = (crc>>>1) ^ ((crc&1) ? 0xedb88320 : 0);
+  }
+  view.setUint32(bytes.length-4,~crc);
+  return bytes;
+}
+
+async function gradientPng(colors) {
+  const [start,end] = colors.map(hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)));
+  const size = 1024;
+  const rows = new Uint8Array((1+3*size)*size);
+  let offset = 0;
+  for (let y=0;y<size;y++) {
+    rows[offset++] = 0; // PNG filter None
+    for (let x=0;x<size;x++) {
+      // Project each pixel centre onto the line from (180,1000) to (810,0).
+      const d = ((x+.5-180)*630-(y+.5-1000)*1000)/(630**2+1000**2);
+      const t = Math.min(1,Math.max(0,d));
+      for (let c=0;c<3;c++) rows[offset++] = Math.round(start[c]+(end[c]-start[c])*t);
+    }
+  }
+  const stream = new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'));
+  const data = new Uint8Array(await new Response(stream).arrayBuffer());
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0,size);
+  view.setUint32(4,size);
+  header.set([8,2],8); // 8-bit truecolour
+  return new Blob([Uint8Array.of(137,80,78,71,13,10,26,10),
+    pngChunk('IHDR',header), pngChunk('IDAT',data), pngChunk('IEND',[])], {type:'image/png'});
+}
+
 const el = id=>document.getElementById(id);
 let chosen = 'stage';
 function paint() {
+  const old = el('icon').querySelector('img');
+  if (old?.src) URL.revokeObjectURL(old.src);
   el('icon').replaceChildren();
   el('save').replaceChildren();
   el('status').textContent = '';
@@ -29,20 +73,22 @@ function paint() {
   const [background, middle, top] = shapes[chosen];
   const layers = el('two').checked ? [null,[...middle,...top]] : [null,middle,top];
   layers.forEach((paths,i)=>{
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1024;
-    // A translucent backing surface can leave sub-255 alpha after gradient dithering.
-    // Keep the background opaque even on engines that ignore the context option.
-    const ctx = canvas.getContext('2d',{alpha:paths !== null});
+    const layer = document.createElement(paths ? 'canvas' : 'img');
+    layer.width = layer.height = 1024;
+    el('icon').append(layer);
+    const button = document.createElement('button');
     if (!paths) {
-      ctx.fillStyle = background[0];
-      ctx.fillRect(0,0,1024,1024);
-      const gradient = ctx.createLinearGradient(180,1000,810,0);
-      gradient.addColorStop(0,background[0]);
-      gradient.addColorStop(1,background[1]);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0,0,1024,1024);
+      layer.alt = '';
+      button.disabled = true;
+      gradientPng(background).then(blob=>{
+        if (!layer.isConnected) return;
+        layer.src = URL.createObjectURL(blob);
+        button.disabled = false;
+      }).catch(()=>{
+        if (layer.isConnected) el('status').textContent = '背景生成失败。请使用支持 CompressionStream 的新版浏览器。';
+      });
     } else {
+      const ctx = layer.getContext('2d');
       ctx.scale(1024/108,1024/108);
       for (const [color,path,width] of paths) {
         ctx.fillStyle = ctx.strokeStyle = color;
@@ -53,9 +99,7 @@ function paint() {
         } else ctx.fill(new Path2D(path));
       }
     }
-    el('icon').append(canvas);
     const name = ['icon_bg.png','icon_fg2.png','icon_fg3.png'][i];
-    const button = document.createElement('button');
     button.textContent = name;
     const note = document.createElement('span');
     note.textContent = ['保存背景 ↓','保存前景 ↓','保存顶层 ↓'][i];
@@ -63,7 +107,7 @@ function paint() {
     button.onclick = () => {
       const save = document.createElement('a');
       save.download = name;
-      save.href = canvas.toDataURL('image/png');
+      save.href = paths ? layer.toDataURL('image/png') : layer.src;
       save.click();
       el('status').textContent = '已请求下载 ' + name;
     };

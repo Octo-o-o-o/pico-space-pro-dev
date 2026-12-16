@@ -5,7 +5,23 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
+const {inflateSync} = require('node:zlib');
 const {chromium,webkit} = require('playwright');
+
+function verifyBackground(file,sample) {
+  const colors = {stage:['0a3134','21605c'],windows:['15253d','284a64'],hands:['133749','235671']};
+  const png = fs.readFileSync(file);
+  assert.equal(png[25],2,'RGB background without an alpha channel');
+  assert.equal(png.toString('ascii',37,41),'IDAT');
+  const size = png.readUInt32BE(33);
+  assert.equal(png.toString('ascii',49+size,53+size),'IEND','no transparency chunk');
+  const stride = 1024*3+1;
+  const pixels = inflateSync(png.subarray(41,41+size),{maxOutputLength:1024*stride});
+  assert.equal(pixels.length,1024*stride);
+  for (let y=0;y<1024;y++) assert.equal(pixels[y*stride],0);
+  const at = (x,y)=>pixels.toString('hex',y*stride+x*3+1,y*stride+x*3+4);
+  assert.deepEqual([at(0,1023),at(1023,0)],colors[sample]);
+}
 
 async function run() {
   const engine = process.argv[2] || 'chromium';
@@ -16,7 +32,7 @@ async function run() {
     page.setDefaultTimeout(6000);
     const errors = [];
     page.on('pageerror',err=>errors.push(err.message));
-    page.on('request',r=>{ if (!r.url().startsWith('file:')) errors.push('External request'); });
+    page.on('request',r=>{ if (!/^(file|blob):/.test(r.url())) errors.push('External request'); });
     await page.goto(pathToFileURL(path.resolve(__dirname,'../assets/icons/index.html')).href);
     for (const width of [320,380,760,1180]) {
       await page.setViewportSize({width,height:820});
@@ -27,17 +43,18 @@ async function run() {
       const root = fs.mkdtempSync(path.join(os.tmpdir(),'swan-icon-'));
       const files = ['icon_bg.png','icon_fg2.png','icon_fg3.png'].slice(0,count);
       try {
-        await page.click('#'+sample);
+        // Several choices can be made while the previous background compresses.
+        await page.evaluate(sample=>{
+          for (const id of ['windows','hands',sample]) document.getElementById(id).click();
+        },sample);
         assert.equal(await page.locator('#'+sample).getAttribute('aria-pressed'),'true');
         await page.locator('#two').setChecked(count===2);
-        assert.equal(await page.locator('canvas').count(),count);
-        const opaque = await page.locator('canvas').first().evaluate(canvas=>{
-          const {width,height} = canvas;
-          const pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
-          for (let i=3;i<pixels.length;i+=4) if (pixels[i]!==255) return false;
-          return true;
-        });
-        assert.ok(opaque, sample+' must have a fully opaque background before PNG encoding');
+        assert.equal(await page.locator('#icon canvas').count(),count-1);
+        const preview = await page.waitForSelector('#icon img[src]');
+        assert.deepEqual(await preview.evaluate(async img=>{
+          await img.decode();
+          return [img.naturalWidth,img.naturalHeight];
+        }),[1024,1024]);
         for (const name of files) {
           const waiting = page.waitForEvent('download');
           await page.locator('#save button',{hasText:name}).click();
@@ -46,6 +63,7 @@ async function run() {
           await file.saveAs(path.join(root,name));
           await file.delete();
         }
+        verifyBackground(path.join(root,files[0]),sample);
         const script = path.resolve(__dirname,'../scripts/inspect_icons.py');
         const result = JSON.parse(execFileSync(process.env.PYTHON || (process.platform==='win32'?'python':'python3'),
           ['-B',script,root],{encoding:'utf8',timeout:30000}));
@@ -61,6 +79,11 @@ async function run() {
         fs.rmdirSync(root);
       }
     }
+    await page.addInitScript(()=>Object.defineProperty(window,'CompressionStream',{value:undefined}));
+    await page.reload();
+    await page.locator('#status',{hasText:'CompressionStream'}).waitFor();
+    assert.ok(await page.locator('#save button').first().isDisabled());
+    assert.equal(await page.locator('#icon img[src]').count(),0);
     assert.deepEqual(errors,[]);
     console.log(engine,browser.version(),'two and three 1024 px PNG icon layers passed');
   } finally { await browser.close(); }
