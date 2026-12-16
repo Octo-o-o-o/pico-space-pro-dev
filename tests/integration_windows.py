@@ -34,10 +34,12 @@ def file_digest(path):
         return digest(stream)
 
 
-def verify(apk, analyzer, sdk, marker):
+def verify(apk, analyzer, sdk, marker, has_model):
     command = [sys.executable, "-B", str(ROOT / "scripts/inspect_apk.py"),
                "--fail-on-experimental", str(apk), "--apkanalyzer"]
-    package = "org.example.windowpair" + (".os62" if sdk == "6.2.8" else "")
+    package = "org.example.windowpair" + (".model" if has_model else "")
+    if sdk == "6.2.8":
+        package += ".os62"
     metadata = json.loads((apk.parent / "output-metadata.json").read_text(encoding="utf-8"))
     variant = "os62Debug" if sdk == "6.2.8" else "os63Debug"
     files = [item["outputFile"] for item in metadata["elements"]]
@@ -120,18 +122,21 @@ def main():
             subprocess.run(command + [f":app:assemble{flavor.capitalize()}Debug"], cwd=project, env=env,
                            check=True, timeout=600)
             apk = project / "app/build/outputs/apk" / flavor / f"debug/app-{flavor}-debug.apk"
-            sha = verify(apk, analyzer, sdk, marker)
+            sha = verify(apk, analyzer, sdk, marker, args.model is not None)
             for other, previous in outputs.items():
                 if other != apk and file_digest(other) != previous:
                     raise RuntimeError("The other SDK's APK changed.")
             outputs[apk] = sha
-            if args.model:
-                with zipfile.ZipFile(apk) as archive:
-                    info = archive.getinfo("assets/models/card.glb")
+            with zipfile.ZipFile(apk) as archive:
+                asset = "assets/models/card.glb"
+                if archive.namelist().count(asset) != int(args.model is not None):
+                    raise RuntimeError("Unexpected number of packaged preview models.")
+                if args.model:
+                    info = archive.getinfo(asset)
                     with archive.open(info) as stream:
                         if info.compress_type != zipfile.ZIP_STORED or digest(stream) != file_digest(args.model):
                             raise RuntimeError("The packaged model must match the input and be uncompressed.")
-                print("GLB bytes and compression verified", flush=True)
+                    print("GLB bytes and compression verified", flush=True)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@
 
 ## Kotlin 双窗口实验
 
-验证一个具体假设。同一个窗口 id 能否同时保留两个独立实例，按 tag 复用和关闭其中一个？[示例源码](../assets/windows/app/src/main/java/org/example/windowpair/WindowPair.kt)使用 SpatialUI 默认窗口和两个带独立计数器的详情窗口。无需模型、Editor 或追踪权限。
+验证一个具体假设。同一个窗口 id 能否同时保留两个独立实例，按 tag 复用和关闭其中一个？[示例源码](../assets/windows/app/src/main/java/org/example/windowpair/WindowPair.kt)使用 SpatialUI 默认窗口和两个带独立计数器的详情窗口。无需模型、Editor 或追踪权限。主窗口居中，首个详情窗放左边，第二个放右边。没有头显时可按[官方模拟器实测流程](emulator.md)运行。
 
 从目标项目根目录执行。按实际安装位置修改 `SKILL`。需要 Python 3.9+、JDK 17、Gradle 8.10.2、Android SDK Platform 35 与匹配的 Build Tools，`ANDROID_HOME` 指向 SDK。示例固定 AGP 8.8.2、Kotlin 2.0.0，未附带 Gradle Wrapper、依赖或签名。CLI 与 Android Studio 均可打开已复制的项目。
 
@@ -52,13 +52,21 @@ python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
 
 ### 可选的模型对照
 
+用[标准库脚本](../scripts/make_planet.py)生成带环行星与两颗卫星。已有模型时跳过生成，替换 `--model` 参数。模型版与双窗版可以并存。6.3 模型版包名为 `org.example.windowpair.model`，6.2 模型版包名为 `org.example.windowpair.model.os62`。同一变体换模型仍是同一包，已有安装时先确认目标与覆盖范围。
+
 ```sh
-python3 -B "$SKILL/scripts/create_example.py" windows ./window-model --model ./my-model.glb
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/make_planet.py" ./orbit.glb &&
+  python3 -B "$SKILL/scripts/create_example.py" windows ./window-model --model ./orbit.glb &&
+  (cd window-model && gradle --offline :app:assembleOs63Debug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    --expect-package org.example.windowpair.model --expect-sdk 6.3.4 --pico-os 6.3 \
+    window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
 ```
 
-使用有权使用的自包含 GLB 2 文件。生成器只做文件头和长度初筛，未验证场景、外部资源或许可。模型复制到 `app/src/main/assets/models/card.glb`。从新目录重新构建，检查 APK 中原样未压缩的 `assets/models/card.glb`。示例的 MIT 许可只覆盖示例源码。
+使用有权使用的自包含 GLB 2 文件。`create_example.py` 只做文件头和长度初筛，未验证场景、外部资源或许可。模型复制到 `app/src/main/assets/models/card.glb`。检查 APK 中原样未压缩的 `assets/models/card.glb`。自备模型的许可单独确认。
 
-在设备上对照纯计数的 A 和带 `SpatialModelView` 的 B，观察加载、失败提示或实际模型、窗口关闭与重入。快速成功时加载提示可能来不及显示。若成功但仍空白，检查[模型变换、视野、光照与裁切](performance-and-ecs.md)。打包一致只能确认文件传递。
+先开 B，加载成功后点 `Turn 30°`，对照环面和卫星的变化。每次绕 Y 轴转动 30°，12 次回到 0°。另开 A 做计数对照。再次打开尚存在的 B 应保留角度，关闭后重开应回到 0°。快速成功时加载提示可能来不及显示。若成功但仍空白，检查[模型变换、视野、光照与裁切](performance-and-ecs.md)。打包一致只能确认文件传递。
 
 ## WebXR 浏览器实验
 

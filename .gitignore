@@ -25,6 +25,7 @@ local.properties
 *.aab
 *.apks
 *.aar
+*.glb
 *.jks
 *.keystore
 *.p12

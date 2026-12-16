@@ -51,6 +51,8 @@ adb -t "$PICO_TID" shell getprop sys.spatial.runtime.versionname
 
 最后一项是空间运行时线索，可能为空。设备设置中的实际型号、PICO OS、Android API、运行时、浏览器版本分别记录。与[版本矩阵](routes.md)冲突或无法确认时，先排查再决定安装。未经授权不要改设置、升级系统、卸载或覆盖应用、清数据、录屏或采集房间信息。
 
+使用 [PICO Emulator](emulator.md) 时单独核对 AVD。模拟器控制台、Android 启动、空间桌面、应用首屏与输入结果分别确认。
+
 ## 三、按目标做最小验证
 
 - **Web**　电脑先验证回退页面。若需要 USB 回环，先查 `adb -t "$PICO_TID" reverse --list`，选空闲端口。获准后可用 `adb -t "$PICO_TID" reverse --no-rebind tcp:18765 tcp:18765` 映射到同端口的主机服务。在设备访问 `http://localhost:18765/`，执行 [WebXR 分步检查](web-and-engines.md)。只移除本次成功新增且仍属于该设备的映射，使用 `adb -t "$PICO_TID" reverse --remove tcp:18765`。如改端口，所有步骤同步改。保留已有映射。

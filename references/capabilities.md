@@ -42,4 +42,4 @@ SpatialML 在设备的系统服务中执行图。先按[隐私声明](https://de
 
 ## 模拟器能回答什么
 
-[模拟器差异页](https://developer.picoxr.com/zh/document/spatial-toolkit/understand-difference-between-emulator-device/)列出 SpatialML 不支持，独立前置指南允许部分镜像做模拟输入实验。记录镜像、运行时、输入来源和实际跑到的步骤。可验证窗口、状态迁移、降级以及实际支持的模拟逻辑。双目深度、眼手精度、真实重定位、加速器性能、温控和舒适度须由[真机验证](verification.md)。
+安装、选机与输入验证见[模拟器实测](emulator.md)。[模拟器差异页](https://developer.picoxr.com/zh/document/spatial-toolkit/understand-difference-between-emulator-device/)列出 SpatialML 不支持，独立前置指南允许部分镜像做模拟输入实验。记录镜像、运行时、输入来源和实际跑到的步骤。可验证窗口、状态迁移、降级以及实际支持的模拟逻辑。双目深度、眼手精度、真实重定位、加速器性能、温控和舒适度须由[真机验证](verification.md)。

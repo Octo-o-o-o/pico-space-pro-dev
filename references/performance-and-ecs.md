@@ -9,6 +9,10 @@
 3. **场景**　确认实体已加入当前 `Scene`，用同位置简单几何体验证相机和容器。查父子层级、单位、缩放、朝向、包围盒、裁切、材质、光照和 Stage 沉浸值。检查 `ModelComponent.isVisible` 和 `entity.enabledInHierarchy`。6.3.4 迁移时旧 `enabled` getter 对应后者，读自身用 `selfEnabled`，写自身仍用 `enabled`。
 4. **交互与恢复**　验证选中反馈、拖动方向、开关窗口、加载中离开、重建后重复操作。启动成功与场景验收分别记录。见[容器与手势](architecture-and-ux.md)。
 
+**旋转时才消失**　检查[3D 内容文档](https://developer.picoxr.com/zh/document/spatial-sdk/add-3d-content/)中的裁剪节点顺序。示例用 `Modifier.rotate3D(degree = angle, axis = RotationAxis3D.Y).size(268.dp)` [旋转整个视图](https://developer.picoxr.com/zh/document/spatial-sdk/spatial-rotation/)，让裁剪体一起转动。需要单独操控实体时再用 `SpatialView`。用[带环行星](quickstart.md)检查正面、侧面、背面和回到起点时的遮挡。靠近后再检查模型是否盖住控件。
+
+**正视正常，斜看挡住按钮**　[深度与布局](https://developer.picoxr.com/zh/document/spatial-sdk/depth-and-layout/)中，模型原点位于视图体积中心。仅改平面宽高时仍可能继承窗口深度。示例在 `size` 后加 `.requiredDepth(268.dp)`，把预览约束在与模型匹配的立方体内。在模拟器中将主窗口拖到视线下方，再打开 B 并转满一圈，检查控件与环面是否重叠。268 dp 是这个示例的取值，换模型须重新检查包围盒和裁切。
+
 ## 线程、取消与所有权
 
 - Entity、Component 及场景变更回到主线程。`System.update` 和 `SpatialView` 的 `initial` / `update` 避免同步加载、阻塞等待、递归查找和逐帧分配。用 `Entity.loadSuspend` 或 `bundle.loadModelSuspend`，原始文件读取放到 I/O 线程。Compose 用稳定 key 管理副作用、监听和取消。

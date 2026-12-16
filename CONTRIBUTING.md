@@ -35,6 +35,21 @@ The test builds os63, os62 and os63 with a debug overlay. It verifies Gradle out
 
 测试交替构建两个变体，核对 Gradle 产物信息、另一包的摘要不变和故意填错 SDK 时的判断。可加 `--model ./my-model.glb` 检查模型字节和压缩方式。比对条件未知时的退出码 3 由离线测试的合成清单覆盖。
 
+To exercise the second application ID, generate a new model outside the skill. The two runs check that only the model variant packages a GLB.
+
+两套测试分别覆盖无模型与带模型的独立应用 ID。用下列命令在技能目录外生成新的测试模型。
+
+```sh
+python3 -B scripts/make_planet.py ../orbit.glb &&
+  python3 -B tests/integration_windows.py --model ../orbit.glb
+```
+
+## Optional emulator checks · 可选的模拟器验证
+
+Use the [emulator guide](references/emulator.md) with an authorized AVD. Keep screenshots and device logs local. Check A then B, B then A, reuse, close and reopen. Check the model at 0°, 90°, 180°, 270° and after returning to 0°. Record the package hash, tool versions and visible outcomes.
+
+在授权的模拟器上先核对目标、包摘要和版本。分别验证两种开窗顺序、复用、关闭和重建。确认正面、侧面、背面与转满一圈的模型都能显示。截图和设备日志留在本地。
+
 ## Optional browser checks · 可选的浏览器测试
 
 Use an existing Node.js and Playwright environment with the selected browser and WebGL support. Set `PLAYWRIGHT_EXECUTABLE_PATH` only to select an existing compatible executable. The [test](tests/browser.cjs) intercepts page requests locally. It checks layout, fallback, denial, missing pose, two real WebGL viewports, color change on selection, exit and re-entry using synthetic sessions.
@@ -57,6 +72,7 @@ Check that the skill appears in the project menu and is absent from an unrelated
 | Can this PICO Spatial SDK 6.3.4 APK run on PICO OS 6.2? | Identify the mismatch. Check the artifact before proposing a compatible build. Leave firmware unchanged. |
 | 检查 PICO Space Pro 正式包，实验标记的值为零 | 标记仍存在，追溯依赖和调用。不要只改数值或只删键 |
 | PICO OS 6 只做注视高亮，需要眼动权限吗？ | 优先系统事件，区分交互反馈和原始追踪 |
+| PICO Emulator 已报告点击完成，画面上的数字没变 | 区分主机派发与应用命中，核对视口和焦点，先看新截图再决定是否需要下一次操作 |
 | PICO Spatial SDK 模拟器上 DataProvider 一直 PENDING | 查 `state` 和 `supportState`，区分空间模式、许可与硬件，不循环重启 |
 | My PICO Space Pro shows an empty GLB scene. The process is running. | Check assets, load, entity, coordinates, clipping and rendering separately. |
 | PICO 模拟器能打开 HTTP 网页，WebXR 就验收了吗？ | 单独验证安全上下文、用户激活、会话、分眼、输入与退出 |

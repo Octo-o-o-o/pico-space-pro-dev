@@ -4,29 +4,31 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.0"
 }
 
+val preview = file("src/main/assets/models/card.glb").isFile
+val label = if (preview) "GLB Preview" else "Window Pair"
+
 android {
     namespace = "org.example.windowpair"
     compileSdk = 35
     defaultConfig {
-        applicationId = "org.example.windowpair"
+        applicationId = if (preview) "org.example.windowpair.model" else "org.example.windowpair"
         minSdk = 35
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
         ndk { abiFilters.add("arm64-v8a") }
-        val preview = file("src/main/assets/models/card.glb").isFile
         buildConfigField("boolean", "HAS_MODEL", preview.toString())
     }
     flavorDimensions += "platform"
     productFlavors {
         create("os63") {
             dimension = "platform"
-            resValue("string", "app_name", "Window Pair")
+            resValue("string", "app_name", label)
         }
         create("os62") {
             dimension = "platform"
             applicationIdSuffix = ".os62"
-            resValue("string", "app_name", "Window Pair 6.2")
+            resValue("string", "app_name", "$label 6.2")
         }
     }
     androidResources { noCompress.add("glb") }

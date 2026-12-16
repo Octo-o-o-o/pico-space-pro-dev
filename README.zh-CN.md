@@ -57,6 +57,40 @@ python3 -B "$SKILL/scripts/create_example.py" windows ./window-pair &&
 
 获准在设备上验证后，打开 A 点一次计数，打开 B 点两次。再开 A，回主窗口只关 A，确认 B 仍显示 2。官方模板与排障步骤见[原型起步](references/quickstart.md)。
 
+## 预览 GLB 模型
+
+用 [Python](scripts/make_planet.py) 生成带环行星与两颗卫星。模型版和双窗版包名独立，可以同时安装。打开 B，点击 **Turn 30°**，观察行星环和卫星的遮挡变化。第 12 次回到 0°。自备 GLB 时跳过生成步骤，替换 `--model` 后的路径。
+
+```sh
+SKILL="$PWD/.agents/skills/pico-space-pro-dev"
+python3 -B "$SKILL/scripts/make_planet.py" ./orbit.glb &&
+  python3 -B "$SKILL/scripts/create_example.py" windows ./window-model --model ./orbit.glb &&
+  (cd window-model && gradle --offline :app:assembleOs63Debug) &&
+  python3 -B "$SKILL/scripts/inspect_apk.py" --fail-on-experimental \
+    --expect-package org.example.windowpair.model --expect-sdk 6.3.4 --pico-os 6.3 \
+    window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
+```
+
+## 用 PICO 官方模拟器运行
+
+按[模拟器指南](references/emulator.md)准备具名 AVD、核对运行时并安装已检查的 APK。在项目根目录把下方 AVD 换成实际名称。[示例助手](scripts/emulator_demo.py)使用 ADB 和 PICO CLI，确认已安装的单个 base APK 和本地文件的 SHA-256 一致后才请求启动。它不安装或覆盖应用。多台模拟器在线时在每个子命令前加 `--transport-id "$PICO_TID"`。
+
+```sh
+DEMO="$PWD/.agents/skills/pico-space-pro-dev/scripts/emulator_demo.py"
+AVD=SpaceLab_63
+python3 -B "$DEMO" --avd "$AVD" check &&
+  python3 -B "$DEMO" --avd "$AVD" launch model \
+    window-model/app/build/outputs/apk/os63/debug/app-os63-debug.apk
+```
+
+双窗口版用 `launch pair` 和 `window-pair/` 下的 APK。等目标画面出现后打开 B，用新文件名截图。助手只核对截图文件，还要看原图和每次操作的实际效果。
+
+```sh
+python3 -B "$DEMO" --avd "$AVD" capture ./planet.png
+```
+
+在 macOS、PICO CLI 1.0.0、Emulator 6.3.1、Spatial SDK 6.3.4 上已验证独立计数、窗口复用与关闭、生成的行星转满一圈和空间截图。6.2 变体只做了构建检查。双目舒适度、追踪精度和头显性能仍需真机验证。
+
 ## 只用 Python 体验 WebXR
 
 ```sh
@@ -76,6 +110,7 @@ python3 -B "$SKILL/scripts/create_example.py" webxr ./xr-probe &&
 | GLB、3DGS、ECS 资源释放与帧耗时 | [性能与资源](references/performance-and-ecs.md) |
 | 追踪、权限、锚点、SpatialML | [感知与隐私](references/capabilities.md) |
 | WebXR、WebSpatial、Unity、Unreal、OpenXR | [Web 与引擎](references/web-and-engines.md) |
+| 安装模拟器、验证输入、截取空间画面 | [PICO Emulator](references/emulator.md) |
 | APK 回读、ADB 选机、验证证据 | [产物与设备验证](references/verification.md) |
 | 分层图标、Web 发布、商店检查项 | [PXRC 预审](references/release-and-pxrc.md) |
 
@@ -115,6 +150,6 @@ python3 -B scripts/inspect_apk.py --fail-on-experimental /path/to/app.apk
 
 ## 贡献与许可
 
-在技能目录运行 `python3 -B -m unittest discover -s tests -v`。离线测试只需 Python，覆盖目录结构、工程盘点、示例生成和模拟 APK 检查。人工复核场景见[贡献指南](CONTRIBUTING.md)。反馈问题时附目标版本、最小复现、预期与实际结果，移除个人标识、凭据、私有安装包及感知数据。
+在技能目录运行 `python3 -B -m unittest discover -s tests -v`。离线测试只需 Python，覆盖目录结构、工程盘点、示例生成、GLB 几何、模拟器选机和模拟 APK 检查。人工复核场景见[贡献指南](CONTRIBUTING.md)。反馈问题时附目标版本、最小复现、预期与实际结果，移除个人标识、凭据、私有安装包及感知数据。
 
 本仓库原创内容采用 [MIT 许可证](LICENSE)。外部 SDK、样例、素材和文档保留各自的授权条款。本项目独立维护，与 PICO 官方无隶属关系，不包含厂商二进制文件、文档镜像或商店认证。

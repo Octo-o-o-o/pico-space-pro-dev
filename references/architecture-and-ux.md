@@ -20,6 +20,8 @@
 4. [打开与关闭](https://developer.picoxr.com/zh/document/spatial-sdk/open-or-close-window-containers/)时，`openWindowContainer(id, tag, bundle)` 在 `tag == null` 时每次新建。`tag != null` 时按 id 和 tag 的组合复用已有实例。需要逐个关闭时从一开始就给稳定 tag，调用 `closeWindowContainer(id, tag)`。只给 id 会关闭该 id 的全部实例。在当前窗口可调用 `spatialNavigator.closeWindowContainer()` 只关自身。测试 A、B、再次 A，然后仅关 A，确认 B 的内容和焦点。
 5. [Stage](https://developer.picoxr.com/zh/document/spatial-sdk/register-stages/) 的动态打开参数优先于 DSL，DSL 优先于 `pico.spatial.stage.` 的同名声明。在协程调用 `openStage()`、`closeStage()`，处理 `Allowed`、`NotAllowed` 和 `Error`，保留可返回的界面。样式打开后不可切换。Mixed 叠加现实，Progressive 的沉浸范围在声明时设定，0 时不渲染虚拟实体。Full 要准备虚拟环境和光照，排查纯黑画面先查这里。
 
+**处理窗口重叠**　[双窗示例](../assets/windows/app/src/main/java/org/example/windowpair/WindowPair.kt)用 `placement` 找到主窗口，以 `Placement.left` 和 `Placement.right` 分配两个位置，锚点不存在时回退到 `Placement.none()`。`placement` 根据已有容器计算，`tag` 负责实例身份。先开 B 再开 A、关闭左侧再重开也要试一次，验证空位能复用且主窗口按钮仍可操作。32 dp 间距是示例选择，手动移动后还需复查。
+
 参见[默认容器](https://developer.picoxr.com/zh/document/spatial-sdk/about-the-default-spatial-container-and-default-activity/)与[自定义 Activity](https://developer.picoxr.com/zh/document/spatial-sdk/customize-the-activity-for-spatial-containers/)。
 
 ## 生命周期与恢复
